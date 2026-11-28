@@ -961,7 +961,7 @@ export class Toggly {
     // valueType so typed getters still see it (OPS-2102 review finding).
     const declaredValueType =
       (envelope?.valueType as FeatureValueType | undefined) ??
-      (Toggly.variantsValue?.[featureKey]?.valueType as FeatureValueType | undefined) ??
+      Toggly.variantsValue?.[featureKey]?.valueType ??
       null;
     let sourceValue: unknown;
     if (envelope) {

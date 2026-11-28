@@ -897,7 +897,7 @@ export class TogglyService implements ITogglyService, OnDestroy {
     // own valueType so typed getters still see it (OPS-2102 review finding).
     const declaredValueType =
       (envelope?.['valueType'] as FeatureValueType | undefined) ??
-      (snapshot.variants?.[featureKey]?.valueType as FeatureValueType | undefined) ??
+      snapshot.variants?.[featureKey]?.valueType ??
       null
     let sourceValue: unknown
     if (envelope) {
