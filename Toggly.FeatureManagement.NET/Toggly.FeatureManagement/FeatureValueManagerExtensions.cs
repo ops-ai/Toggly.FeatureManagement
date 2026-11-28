@@ -308,7 +308,17 @@ namespace Toggly.FeatureManagement
                 return fromString;
 
             if (element.ValueKind == JsonValueKind.Number && element.TryGetInt64(out var epochMilliseconds))
-                return DateTimeOffset.FromUnixTimeMilliseconds(epochMilliseconds);
+            {
+                try
+                {
+                    return DateTimeOffset.FromUnixTimeMilliseconds(epochMilliseconds);
+                }
+                catch (ArgumentOutOfRangeException)
+                {
+                    // Out-of-range numeric timestamp — soft-null (OPS-2102).
+                    return null;
+                }
+            }
 
             return null;
         }
@@ -360,9 +370,8 @@ namespace Toggly.FeatureManagement
         /// <summary>
         /// Best-effort reconstruction of a <see cref="JsonElement"/> from a bound
         /// <see cref="IConfigurationSection"/> when the original catalog JSON is not accessible.
-        /// Scalar leaves use type inference (<c>"true"</c>/<c>"false"</c> and parseable numbers
-        /// decode as bool/number; everything else decodes as a string), so this is lossy for
-        /// string values that look like booleans or numbers. Prefer passing a catalog
+        /// Scalar leaves stay strings because <see cref="IConfiguration"/> has already lost
+        /// the original JSON type; prefer passing a catalog
         /// <see cref="IFeatureDefinitionModelProvider"/> when exact decoding matters.
         /// </summary>
         private static JsonElement? ConfigurationSectionToJsonElement(IConfigurationSection? section)
@@ -436,30 +445,13 @@ namespace Toggly.FeatureManagement
 
         private static void WriteScalar(Utf8JsonWriter writer, string? value)
         {
+            // IConfiguration stores every leaf as a string and has already lost
+            // the original JSON type. Keep leaves as strings so numeric-looking
+            // string flag values (and object properties) are not coerced away
+            // from the typed getters' soft-decode path (OPS-2102).
             if (value == null)
             {
                 writer.WriteNullValue();
-                return;
-            }
-
-            if (value == "true")
-            {
-                writer.WriteBooleanValue(true);
-                return;
-            }
-
-            if (value == "false")
-            {
-                writer.WriteBooleanValue(false);
-                return;
-            }
-
-            // Exclude culture-invariant textual literals ("Infinity"/"NaN") that double.TryParse
-            // accepts but that are not valid JSON number tokens.
-            if (value != "Infinity" && value != "-Infinity" && value != "NaN"
-                && double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var numericValue))
-            {
-                writer.WriteNumberValue(numericValue);
                 return;
             }
 

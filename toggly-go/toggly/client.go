@@ -247,7 +247,13 @@ func (c *Client) resolvedValueSource(ctx context.Context, featureKey string, eva
 	}
 	evalCtx = c.resolveTargetingContext(ctx, evalCtx)
 	enabled, err := c.engine.Evaluate(def, toEvalContext(evalCtx))
-	if err != nil || !enabled {
+	if err != nil {
+		return nil, "", false
+	}
+	if !enabled {
+		if c.usage != nil {
+			c.usage.RecordCheck(featureKey, false, evalCtx.Identity)
+		}
 		return nil, "", false
 	}
 
@@ -256,6 +262,10 @@ func (c *Client) resolvedValueSource(ctx context.Context, featureKey string, eva
 	allowed, err := c.authorizeFeature(ctx, featureKey, evalCtx)
 	if err != nil || !allowed {
 		return nil, "", false
+	}
+
+	if c.usage != nil {
+		c.usage.RecordCheck(featureKey, true, evalCtx.Identity)
 	}
 
 	return def.ResolvedValue(), def.ValueType, true

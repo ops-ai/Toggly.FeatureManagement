@@ -2,6 +2,7 @@ package featurevalue
 
 import (
 	"encoding/json"
+	"math"
 	"testing"
 	"time"
 
@@ -64,6 +65,18 @@ func TestFeatureValueDecodeNumberRejects(t *testing.T) {
 	}
 	if _, ok := DecodeNumber(float64(42), definitions.ValueTypeString); ok {
 		t.Fatal(mismatchSoftNull)
+	}
+	if _, ok := DecodeNumber(math.NaN(), ""); ok {
+		t.Fatal("expected NaN to soft-null")
+	}
+	if _, ok := DecodeNumber(math.Inf(1), ""); ok {
+		t.Fatal("expected +Inf to soft-null")
+	}
+	if _, ok := DecodeNumber("NaN", ""); ok {
+		t.Fatal("expected NaN string to soft-null")
+	}
+	if _, ok := DecodeNumber("Inf", ""); ok {
+		t.Fatal("expected Inf string to soft-null")
 	}
 }
 

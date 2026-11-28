@@ -122,7 +122,9 @@ public class FeatureValueManagerExtensionsTests
         value.Should().NotBeNull();
         value!.Value.ValueKind.Should().Be(JsonValueKind.Object);
         value.Value.GetProperty("theme").GetString().Should().Be("dark");
-        value.Value.GetProperty("fontSize").GetInt32().Should().Be(14);
+        // IConfiguration stores leaves as strings; reconstruction keeps that shape
+        // so numeric-looking string flags are not coerced away from typed getters.
+        value.Value.GetProperty("fontSize").GetString().Should().Be("14");
     }
 
     [Fact]

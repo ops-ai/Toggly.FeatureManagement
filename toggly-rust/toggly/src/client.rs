@@ -303,8 +303,10 @@ impl TogglyClient {
 
         let enabled = self.engine.evaluate(&definition, &context).ok()?;
         if !enabled {
+            self.record_check(feature_key, false, context.identity.as_deref());
             return None;
         }
+        self.record_check(feature_key, true, context.identity.as_deref());
         let value = definition.resolved_value()?.clone();
         Some((value, definition.value_type))
     }

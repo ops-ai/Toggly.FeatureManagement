@@ -16,6 +16,7 @@ package featurevalue
 
 import (
 	"encoding/json"
+	"math"
 	"strconv"
 	"strings"
 	"time"
@@ -44,9 +45,9 @@ func DecodeNumber(raw interface{}, declared definitions.ValueType) (float64, boo
 	case bool:
 		return 0, false
 	case float64:
-		return v, true
+		return finiteFloat(v)
 	case float32:
-		return float64(v), true
+		return finiteFloat(float64(v))
 	case int:
 		return float64(v), true
 	case int64:
@@ -56,7 +57,7 @@ func DecodeNumber(raw interface{}, declared definitions.ValueType) (float64, boo
 		if err != nil {
 			return 0, false
 		}
-		return f, true
+		return finiteFloat(f)
 	case string:
 		trimmed := strings.TrimSpace(v)
 		if trimmed == "" {
@@ -66,10 +67,17 @@ func DecodeNumber(raw interface{}, declared definitions.ValueType) (float64, boo
 		if err != nil {
 			return 0, false
 		}
-		return f, true
+		return finiteFloat(f)
 	default:
 		return 0, false
 	}
+}
+
+func finiteFloat(f float64) (float64, bool) {
+	if math.IsNaN(f) || math.IsInf(f, 0) {
+		return 0, false
+	}
+	return f, true
 }
 
 // DecodeJSON soft-decodes raw as a parsed JSON object/array (map[string]any

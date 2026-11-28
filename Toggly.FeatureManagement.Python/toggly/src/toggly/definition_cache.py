@@ -262,6 +262,12 @@ def parse_definitions_payload(data: Any) -> list[FeatureDefinition]:
                 metrics=item.get("metrics"),
                 variants=variants,
                 allocation=allocation,
+                value_type=item.get("value_type") or item.get("valueType"),
+                value=(
+                    item.get("value")
+                    if item.get("value") is not None
+                    else item.get("configurationValue", item.get("configuration_value"))
+                ),
             )
         )
 
