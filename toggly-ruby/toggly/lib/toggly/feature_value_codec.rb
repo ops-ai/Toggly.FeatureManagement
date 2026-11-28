@@ -65,14 +65,11 @@ module Toggly
       def decode_number_value(raw, declared = nil)
         return nil unless value_type_matches?(declared, "number")
 
-        case raw
-        when Numeric
+        if raw.is_a?(Numeric)
           value = raw.to_f
           value.finite? ? value : nil
-        when String
+        elsif raw.is_a?(String)
           decode_numeric_string(raw)
-        else
-          nil
         end
       end
 
@@ -86,13 +83,10 @@ module Toggly
         return nil unless value_type_matches?(declared, "json")
         return nil if raw.nil?
 
-        case raw
-        when Hash, Array
+        if raw.is_a?(Hash) || raw.is_a?(Array)
           raw
-        when String
+        elsif raw.is_a?(String)
           decode_json_string(raw)
-        else
-          nil
         end
       end
 
@@ -107,13 +101,10 @@ module Toggly
       def decode_datetime_value(raw, declared = nil)
         return nil unless value_type_matches?(declared, "datetime")
 
-        case raw
-        when Time
+        if raw.is_a?(Time)
           raw
-        when String
+        elsif raw.is_a?(String)
           decode_datetime_string(raw)
-        else
-          nil
         end
       end
 
