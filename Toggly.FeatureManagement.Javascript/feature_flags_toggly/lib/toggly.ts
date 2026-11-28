@@ -970,7 +970,16 @@ export class Toggly {
           ? envelope.configurationValue
           : envelope.value;
     } else {
-      sourceValue = Toggly.getVariant(featureKey)?.configurationValue;
+      // Prefer the variants-rail payload directly. getVariant requires a
+      // variant name; enabled flags can still carry configurationValue/value
+      // without one (or after clients strip the default projection).
+      const variantEntry = evaluation.variants?.[featureKey] as
+        | { value?: unknown; configurationValue?: unknown }
+        | undefined;
+      sourceValue =
+        variantEntry?.value !== undefined
+          ? variantEntry.value
+          : variantEntry?.configurationValue;
     }
     return decode(sourceValue, declaredValueType);
   }

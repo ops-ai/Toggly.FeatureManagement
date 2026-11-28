@@ -258,5 +258,30 @@ describe('typed flag value getters (OPS-2102 / OPS-2105)', () => {
 
       expect(Toggly.getStringValue('Promo')).toBeNull();
     });
+
+    it('reads configurationValue when the variants rail omits a variant name', async () => {
+      await initWithVariantDefs({
+        Theme: {
+          enabled: true,
+          valueType: 'string',
+          configurationValue: 'dark',
+        },
+      });
+
+      expect(Toggly.getVariant('Theme')).toBeNull();
+      expect(Toggly.getStringValue('Theme')).toBe('dark');
+    });
+
+    it('reads value when the variants rail omits a variant name', async () => {
+      await initWithVariantDefs({
+        Theme: {
+          enabled: true,
+          valueType: 'string',
+          value: 'light',
+        },
+      });
+
+      expect(Toggly.getStringValue('Theme')).toBe('light');
+    });
   });
 });
