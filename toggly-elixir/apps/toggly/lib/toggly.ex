@@ -247,14 +247,21 @@ defmodule Toggly do
 
   # Returns `{raw_value, declared_value_type}` for a flag, or `nil` on an
   # unknown feature or a disabled flag (soft-null source for every typed
-  # getter — OPS-2102).
-  defp resolved_value_source(client, key, context) do
+  # getter — OPS-2102). Records a usage check like `enabled?/4` when
+  # `:track` is true (default).
+  defp resolved_value_source(client, key, context, options \\ []) do
     data = data(client)
     context = context || %{}
+    track? = Keyword.get(options, :track, true)
 
     case Map.fetch(data.definitions, key) do
       {:ok, definition} ->
-        if Toggly.Evaluator.evaluate(definition, context) do
+        enabled = Toggly.Evaluator.evaluate(definition, context)
+
+        if track?,
+          do: GenServer.cast(client, {:usage, key, enabled, :check, nil})
+
+        if enabled do
           {Map.get(definition, "value"), Map.get(definition, "valueType")}
         end
 

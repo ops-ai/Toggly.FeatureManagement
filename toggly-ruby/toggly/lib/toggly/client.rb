@@ -627,6 +627,7 @@ module Toggly
       return [nil, UNHANDLED_VARIANT_VALUE] if definition.nil?
 
       enabled = @engine.evaluate(definition, context)
+      record_check(key, enabled, context)
       return [nil, UNHANDLED_VARIANT_VALUE] unless enabled
 
       [definition.value, definition.value_type]

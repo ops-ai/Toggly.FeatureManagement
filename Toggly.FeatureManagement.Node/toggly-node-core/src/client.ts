@@ -1007,12 +1007,14 @@ export function createTogglyClient(
     entity?: EvaluationEntityContext,
     kind?: string,
   ): Promise<{ raw: unknown; declared: FeatureValueType | null } | null> {
-    const definition = state.definitions.get(featureKey) as ValueTypedDefinition | undefined
-    if (!definition) {
-      return null
-    }
+    // Evaluate first so usage/hooks run, then re-read the definition so
+    // enabled status and value share the same post-await snapshot.
     const enabled = await isFeatureOn(featureKey, context, entity, kind)
     if (!enabled) {
+      return null
+    }
+    const definition = state.definitions.get(featureKey) as ValueTypedDefinition | undefined
+    if (!definition) {
       return null
     }
     const raw = definition.value === undefined ? definition.configurationValue : definition.value
