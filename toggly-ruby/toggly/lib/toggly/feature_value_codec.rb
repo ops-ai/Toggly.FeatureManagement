@@ -71,6 +71,8 @@ module Toggly
           value.finite? ? value : nil
         when String
           decode_numeric_string(raw)
+        else
+          nil
         end
       end
 
@@ -89,6 +91,8 @@ module Toggly
           raw
         when String
           decode_json_string(raw)
+        else
+          nil
         end
       end
 
@@ -108,6 +112,8 @@ module Toggly
           raw
         when String
           decode_datetime_string(raw)
+        else
+          nil
         end
       end
 
