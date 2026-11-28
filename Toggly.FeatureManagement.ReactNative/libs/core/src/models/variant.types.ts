@@ -21,4 +21,6 @@ export interface EvaluatedVariantDef {
   variant?: string;
   configurationValue?: unknown;
   valueType?: FeatureValueType;
+  /** Envelope value (OPS-2102) for flags without a variant assignment. */
+  value?: unknown;
 }

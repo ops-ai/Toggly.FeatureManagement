@@ -576,6 +576,125 @@ class VariantsTest {
         }
     }
 
+    // ---- Typed getters on the evaluated boolean rail (no enableVariants) ----
+
+    private fun plainRailService(server: MockWebServer, body: String): TogglyService {
+        server.enqueue(MockResponse().setBody(body))
+        return TogglyService(config(server, enableVariants = false))
+    }
+
+    @Test
+    fun `typed getters read the evaluated envelope value without enableVariants`() = runBlocking {
+        MockWebServer().use { server ->
+            val service = plainRailService(
+                server,
+                """{
+                  "s":{"enabled":true,"valueType":"string","value":"hello"},
+                  "n":{"enabled":true,"valueType":"number","value":42},
+                  "j":{"enabled":true,"valueType":"json","value":{"color":"blue"}},
+                  "d":{"enabled":true,"valueType":"datetime","value":"2026-01-15T10:00:00Z"},
+                  "c":{"enabled":true,"valueType":"string","configurationValue":"alt-field"}
+                }"""
+            )
+            try {
+                service.init()
+                assertEquals("hello", service.getStringValue("s"))
+                assertEquals(42.0, service.getNumberValue("n"))
+                @Suppress("UNCHECKED_CAST")
+                assertEquals("blue", (service.getJsonValue("j") as Map<String, Any?>)["color"])
+                assertEquals(PricingConfig("blue"), service.getJsonValue<PricingConfig>("j"))
+                assertEquals(PricingConfig("blue"), service.getJsonValue("j", PricingConfig::class.java))
+                assertEquals(1_768_471_200_000L, service.getDateTimeValue("d")!!.time)
+                assertEquals("alt-field", service.getStringValue("c"))
+                assertNull(service.getVariant("s"))
+            } finally {
+                service.dispose()
+            }
+        }
+    }
+
+    @Test
+    fun `evaluated envelope keeps the boolean rail working`() = runBlocking {
+        MockWebServer().use { server ->
+            val service = plainRailService(
+                server,
+                """{"on":{"enabled":true,"valueType":"string","value":"x"},"off":{"enabled":false,"valueType":"string","value":"x"},"bare":true}"""
+            )
+            try {
+                service.init()
+                assertTrue(service.isFeatureEnabled("on"))
+                assertFalse(service.isFeatureEnabled("off"))
+                assertTrue(service.isFeatureEnabled("bare"))
+            } finally {
+                service.dispose()
+            }
+        }
+    }
+
+    @Test
+    fun `typed getters soft-null on the evaluated rail for disabled mismatched or valueless flags`() = runBlocking {
+        MockWebServer().use { server ->
+            val service = plainRailService(
+                server,
+                """{
+                  "off":{"enabled":false,"valueType":"string","value":"hidden"},
+                  "num":{"enabled":true,"valueType":"number","value":42},
+                  "bare":true,
+                  "noValue":{"enabled":true,"valueType":"string"},
+                  "gated":{"requirement":"all","rules":[{"property":"Color","op":"eq","value":"red"}]}
+                }"""
+            )
+            try {
+                service.init()
+                assertNull(service.getStringValue("off"))
+                assertNull(service.getStringValue("num"))
+                assertNull(service.getStringValue("bare"))
+                assertNull(service.getStringValue("noValue"))
+                assertNull(service.getStringValue("gated"))
+                assertNull(service.getStringValue("missing"))
+                assertNull(service.getJsonValue("num"))
+                assertNull(service.getDateTimeValue("num"))
+            } finally {
+                service.dispose()
+            }
+        }
+    }
+
+    @Test
+    fun `typed getters decode an envelope value when valueType is absent`() = runBlocking {
+        MockWebServer().use { server ->
+            val service = plainRailService(server, """{"legacy":{"enabled":true,"value":"v"}}""")
+            try {
+                service.init()
+                assertEquals("v", service.getStringValue("legacy"))
+            } finally {
+                service.dispose()
+            }
+        }
+    }
+
+    @Test
+    fun `typed getters fall back to the envelope value for variant-less flags with enableVariants`() = runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(
+                MockResponse().setBody(
+                    """{
+                      "plain":{"enabled":true,"valueType":"string","value":"no-variant"},
+                      "withVariant":{"enabled":true,"variant":"B","valueType":"string","value":"ignored","configurationValue":"from-variant"}
+                    }"""
+                )
+            )
+            val service = TogglyService(config(server))
+            try {
+                service.init()
+                assertEquals("no-variant", service.getStringValue("plain"))
+                assertEquals("from-variant", service.getStringValue("withVariant"))
+            } finally {
+                service.dispose()
+            }
+        }
+    }
+
     @Test
     fun `typed getters attempt a decode when no valueType is declared`() = runBlocking {
         MockWebServer().use { server ->

@@ -241,4 +241,92 @@ describe('enableVariants', () => {
       expect(service.getStringValue('legacyFlag')).toBe('no-declared-type');
     });
   });
+
+  describe('typed flag value getters on the evaluated boolean rail (enableVariants off)', () => {
+    async function initEvaluated(body: Record<string, unknown>, storage = new MemoryStorage(), overrides = {}) {
+      (fetch as jest.Mock).mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        headers: new Map(),
+        json: async () => body,
+      });
+      const service = create(storage, { enableVariants: false, ...overrides });
+      await service.init();
+      return service;
+    }
+
+    it('reads value + valueType from the evaluated envelope without variants', async () => {
+      const service = await initEvaluated({
+        s: { enabled: true, valueType: 'string', value: 'hello' },
+        n: { enabled: true, valueType: 'number', value: 42 },
+        j: { enabled: true, valueType: 'json', value: { color: 'blue' } },
+        d: { enabled: true, valueType: 'datetime', value: '2026-01-15T10:00:00Z' },
+        c: { enabled: true, valueType: 'string', configurationValue: 'alt-field' },
+      });
+      expect(service.getStringValue('s')).toBe('hello');
+      expect(service.getNumberValue('n')).toBe(42);
+      expect(service.getJsonValue('j')).toEqual({ color: 'blue' });
+      expect(service.getDateTimeValue('d')).toEqual(new Date('2026-01-15T10:00:00Z'));
+      expect(service.getStringValue('c')).toBe('alt-field');
+      expect(service.getVariant('s')).toBeNull();
+    });
+
+    it('keeps the boolean rail working for envelopes', async () => {
+      const service = await initEvaluated({
+        on: { enabled: true, valueType: 'string', value: 'x' },
+        off: { enabled: false, valueType: 'string', value: 'x' },
+        bare: true,
+      });
+      expect(await service.isFeatureOn('on')).toBe(true);
+      expect(await service.isFeatureOn('off')).toBe(false);
+      expect(await service.isFeatureOn('bare')).toBe(true);
+    });
+
+    it('soft-nulls disabled, mismatched, valueless, bare, gated, and unknown flags', async () => {
+      const service = await initEvaluated({
+        off: { enabled: false, valueType: 'string', value: 'hidden' },
+        num: { enabled: true, valueType: 'number', value: 42 },
+        bare: true,
+        noValue: { enabled: true, valueType: 'string' },
+        gated: { requirement: 'all', rules: [{ property: 'Color', op: 'eq', value: 'red' }] },
+      });
+      for (const key of ['off', 'num', 'bare', 'noValue', 'gated', 'missing']) {
+        expect(service.getStringValue(key)).toBeNull();
+      }
+      expect(service.getJsonValue('num')).toBeNull();
+      expect(service.getDateTimeValue('num')).toBeNull();
+    });
+
+    it('decodes an envelope value when valueType is absent', async () => {
+      const service = await initEvaluated({ legacy: { enabled: true, value: 'v' } });
+      expect(service.getStringValue('legacy')).toBe('v');
+    });
+
+    it('restores envelope values from the cache after a failed refresh', async () => {
+      const storage = new MemoryStorage();
+      await initEvaluated({ s: { enabled: true, valueType: 'string', value: 'cached' } }, storage);
+      (fetch as jest.Mock).mockRejectedValueOnce(new Error('offline'));
+      const second = create(storage, { enableVariants: false });
+      await second.init();
+      expect(second.getStringValue('s')).toBe('cached');
+    });
+  });
+
+  describe('typed getters with enableVariants and a variant-less envelope', () => {
+    it('falls back to the envelope value and prefers the variant configurationValue', async () => {
+      (fetch as jest.Mock).mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        headers: new Map(),
+        json: async () => ({
+          plain: { enabled: true, valueType: 'string', value: 'no-variant' },
+          withVariant: { enabled: true, variant: 'B', valueType: 'string', value: 'ignored', configurationValue: 'from-variant' },
+        }),
+      });
+      const service = create(new MemoryStorage());
+      await service.init();
+      expect(service.getStringValue('plain')).toBe('no-variant');
+      expect(service.getStringValue('withVariant')).toBe('from-variant');
+    });
+  });
 });

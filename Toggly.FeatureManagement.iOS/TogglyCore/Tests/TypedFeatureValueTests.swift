@@ -34,14 +34,14 @@ final class TypedFeatureValueTests: XCTestCase {
         super.tearDown()
     }
 
-    private func makeService(responseBody: String) -> TogglyService {
+    private func makeService(responseBody: String, enableVariants: Bool = true) -> TogglyService {
         TypedFeatureValueURLProtocol.responseBody = responseBody
         return TogglyService(config: TogglyConfig(
             appKey: "app",
             baseURI: "https://typed-values.invalid",
             identity: "alice",
             refreshInterval: 0,
-            enableVariants: true,
+            enableVariants: enableVariants,
             enableLiveUpdates: false,
             enableTelemetry: false
         ))
@@ -164,6 +164,89 @@ final class TypedFeatureValueTests: XCTestCase {
         await service.initialize()
         let value = await service.getStringValue("legacyFlag")
         XCTAssertEqual(value, "no-declared-type")
+        await service.dispose()
+    }
+
+    // MARK: - Evaluated boolean rail (enableVariants == false)
+
+    func testTypedGettersReadEvaluatedEnvelopeWithoutVariants() async {
+        let service = makeService(responseBody: """
+        {
+          "s": {"enabled": true, "valueType": "string", "value": "hello"},
+          "n": {"enabled": true, "valueType": "number", "value": 42},
+          "j": {"enabled": true, "valueType": "json", "value": {"color": "blue"}},
+          "d": {"enabled": true, "valueType": "datetime", "value": "2026-01-15T10:00:00Z"},
+          "c": {"enabled": true, "valueType": "string", "configurationValue": "alt-field"}
+        }
+        """, enableVariants: false)
+        await service.initialize()
+        let string = await service.getStringValue("s")
+        let number = await service.getNumberValue("n")
+        let json = await service.getJsonValue("j") as? [String: Any]
+        let typed: Checkout? = await service.getJsonValue("j")
+        let date = await service.getDateTimeValue("d")
+        let alt = await service.getStringValue("c")
+        let variant = await service.getVariant("s")
+        XCTAssertEqual(string, "hello")
+        XCTAssertEqual(number, 42)
+        XCTAssertEqual(json?["color"] as? String, "blue")
+        XCTAssertEqual(typed, Checkout(color: "blue"))
+        XCTAssertEqual(date?.timeIntervalSince1970, 1_768_471_200)
+        XCTAssertEqual(alt, "alt-field")
+        XCTAssertNil(variant)
+        await service.dispose()
+    }
+
+    func testEvaluatedEnvelopeKeepsBooleanRailWorking() async {
+        let service = makeService(responseBody: """
+        {"on": {"enabled": true, "valueType": "string", "value": "x"},
+         "off": {"enabled": false, "valueType": "string", "value": "x"},
+         "bare": true}
+        """, enableVariants: false)
+        await service.initialize()
+        let on = await service.isFeatureOn("on")
+        let off = await service.isFeatureOn("off")
+        let bare = await service.isFeatureOn("bare")
+        XCTAssertTrue(on)
+        XCTAssertFalse(off)
+        XCTAssertTrue(bare)
+        await service.dispose()
+    }
+
+    func testTypedGettersSoftNullOnEvaluatedRail() async {
+        let service = makeService(responseBody: """
+        {
+          "off": {"enabled": false, "valueType": "string", "value": "hidden"},
+          "num": {"enabled": true, "valueType": "number", "value": 42},
+          "bare": true,
+          "noValue": {"enabled": true, "valueType": "string"},
+          "gated": {"requirement": "all", "rules": [{"property": "Color", "op": "eq", "value": "red"}]}
+        }
+        """, enableVariants: false)
+        await service.initialize()
+        for key in ["off", "num", "bare", "noValue", "gated", "missing"] {
+            let value = await service.getStringValue(key)
+            XCTAssertNil(value, key)
+        }
+        let json = await service.getJsonValue("num")
+        let date = await service.getDateTimeValue("num")
+        XCTAssertNil(json)
+        XCTAssertNil(date)
+        await service.dispose()
+    }
+
+    func testTypedGettersFallBackToEnvelopeValueForVariantlessFlagWithVariants() async {
+        let service = makeService(responseBody: """
+        {
+          "plain": {"enabled": true, "valueType": "string", "value": "no-variant"},
+          "withVariant": {"enabled": true, "variant": "B", "valueType": "string", "value": "ignored", "configurationValue": "from-variant"}
+        }
+        """)
+        await service.initialize()
+        let plain = await service.getStringValue("plain")
+        let assigned = await service.getStringValue("withVariant")
+        XCTAssertEqual(plain, "no-variant")
+        XCTAssertEqual(assigned, "from-variant")
         await service.dispose()
     }
 }

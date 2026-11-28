@@ -7,10 +7,15 @@ All notable changes to the Toggly iOS SDK are documented in this file.
 ### Added
 - Typed flag getters `getStringValue`, `getNumberValue`, `getJsonValue`
   (untyped and `Decodable`), and `getDateTimeValue` (ISO-8601) on
-  `TogglyService` soft-decode the assigned variant's `configurationValue` by
-  its declared `valueType`, soft-nulling on a disabled feature, missing
-  assignment, or a type mismatch [OPS-2107]. Requires `config.enableVariants`,
-  matching `getVariant`.
+  `TogglyService` soft-decode a flag's value by its declared `valueType`,
+  soft-nulling on a disabled feature, missing value, or a type mismatch
+  [OPS-2107]. Without `config.enableVariants` they read the evaluated envelope
+  `{enabled, valueType, value}`; with it they use the assigned variant's
+  `configurationValue` (variant-less flags fall back to the envelope `value`).
+
+### Fixed
+- `{enabled, valueType, value}` evaluated envelopes are now parsed as boolean
+  flags (previously fail-closed to `false`) [OPS-2102].
 
 ### Changed
 - CI Xcode matrix now keeps the Xcode 16.1 floor on `macos-15` and proves

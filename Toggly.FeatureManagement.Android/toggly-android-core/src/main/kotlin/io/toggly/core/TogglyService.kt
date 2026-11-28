@@ -439,58 +439,111 @@ class TogglyService(
         decodeVariantValue(getVariant(featureKey)?.configurationValue, clazz)
 
     /**
-     * Returns the assigned variant's configuration value decoded as a [String],
-     * soft-nulling when the feature is disabled/unassigned, the declared
-     * `valueType` disagrees, or the value is not a string. Requires
-     * [TogglyConfig.enableVariants], matching [getVariant].
+     * Resolved typed-getter source: the raw wire value plus its declared `valueType`.
+     */
+    private class ResolvedFlagValue(val value: Any?, val valueType: String?)
+
+    /**
+     * Resolves the value a typed getter should decode, or null when the feature
+     * is missing, disabled, gated (typed getters carry no entity context), or
+     * has no value.
+     *
+     * - [TogglyConfig.enableVariants] true: the assigned variant's
+     *   `configurationValue` + `valueType` (as [getVariant]). A flag without a
+     *   variant assignment falls back to its envelope `value`.
+     * - Otherwise: the evaluated boolean rail's `{enabled, valueType, value}`
+     *   envelope; no variants required.
+     */
+    private suspend fun resolveFlagValue(featureKey: String): ResolvedFlagValue? {
+        if (config.enableVariants) {
+            getVariant(featureKey)?.let { return ResolvedFlagValue(it.configurationValue, it.valueType) }
+        } else {
+            ensureFeaturesLoaded()
+        }
+        val snapshot = synchronized(lifecycleLock) {
+            FlagValueSnapshot(
+                definition = definitions?.get(featureKey),
+                variantEntry = variantDefs?.get(featureKey),
+                enabled = features?.get(featureKey) ?: config.featureDefaults[featureKey] ?: false,
+                token = instanceId,
+                user = identity
+            )
+        }
+        val resolved = if (!snapshot.enabled) {
+            null
+        } else if (config.enableVariants) {
+            // getVariant already handled assigned variants; only variant-less envelopes remain.
+            snapshot.variantEntry
+                ?.takeIf { it.enabled && it.variant == null && it.value != null }
+                ?.let { ResolvedFlagValue(it.value, it.valueType) }
+        } else {
+            (snapshot.definition as? EvaluatedDefinition.BooleanValue)
+                ?.takeIf { it.value && it.rawValue != null }
+                ?.let { ResolvedFlagValue(it.rawValue, it.valueType) }
+        }
+        if (!config.enableVariants) {
+            telemetry?.recordCheck(featureKey, if (resolved != null) "enabled" else "disabled", snapshot.token, snapshot.user)
+        }
+        return resolved
+    }
+
+    private data class FlagValueSnapshot(
+        val definition: EvaluatedDefinition?,
+        val variantEntry: EvaluatedVariantDef?,
+        val enabled: Boolean,
+        val token: String?,
+        val user: String?
+    )
+
+    /**
+     * Returns the flag's value decoded as a [String], soft-nulling when the
+     * feature is disabled, the declared `valueType` disagrees, or the value is
+     * not a string. Works on the evaluated boolean rail (envelope `value`);
+     * with [TogglyConfig.enableVariants] it reads the assigned variant.
      */
     suspend fun getStringValue(featureKey: String): String? {
-        val variant = getVariant(featureKey) ?: return null
-        return decodeStringValue(variant.configurationValue, variant.valueType)
+        val resolved = resolveFlagValue(featureKey) ?: return null
+        return decodeStringValue(resolved.value, resolved.valueType)
     }
 
     /**
-     * Returns the assigned variant's configuration value decoded as a [Double],
-     * soft-nulling when the feature is disabled/unassigned, the declared
-     * `valueType` disagrees, or the value cannot be parsed as a number. Requires
-     * [TogglyConfig.enableVariants], matching [getVariant].
+     * Returns the flag's value decoded as a [Double], soft-nulling when the
+     * feature is disabled, the declared `valueType` disagrees, or the value
+     * cannot be parsed as a number. See [getStringValue] for rail resolution.
      */
     suspend fun getNumberValue(featureKey: String): Double? {
-        val variant = getVariant(featureKey) ?: return null
-        return decodeNumberValue(variant.configurationValue, variant.valueType)
+        val resolved = resolveFlagValue(featureKey) ?: return null
+        return decodeNumberValue(resolved.value, resolved.valueType)
     }
 
     /**
-     * Returns the assigned variant's configuration value as untyped JSON
-     * (Map/List/scalar), soft-nulling when the feature is disabled/unassigned
-     * or the declared `valueType` disagrees. Requires [TogglyConfig.enableVariants],
-     * matching [getVariant].
+     * Returns the flag's value as untyped JSON (Map/List/scalar), soft-nulling
+     * when the feature is disabled or the declared `valueType` disagrees.
+     * See [getStringValue] for rail resolution.
      */
     suspend fun getJsonValue(featureKey: String): Any? {
-        val variant = getVariant(featureKey) ?: return null
-        return decodeJsonValue(variant.configurationValue, variant.valueType)
+        val resolved = resolveFlagValue(featureKey) ?: return null
+        return decodeJsonValue(resolved.value, resolved.valueType)
     }
 
     /**
-     * Soft-decodes the assigned variant's configuration value as [clazz] when
-     * the declared `valueType` is `"json"`. Prefer the reified [getJsonValue]
-     * extension from Kotlin. Requires [TogglyConfig.enableVariants].
+     * Soft-decodes the flag's value as [clazz] when the declared `valueType` is
+     * `"json"`. Prefer the reified [getJsonValue] extension from Kotlin.
      */
     suspend fun <T : Any> getJsonValue(featureKey: String, clazz: Class<T>): T? {
-        val variant = getVariant(featureKey) ?: return null
-        if (!valueTypeMatches(variant.valueType, "json")) return null
-        return decodeVariantValue(variant.configurationValue, clazz)
+        val resolved = resolveFlagValue(featureKey) ?: return null
+        if (!valueTypeMatches(resolved.valueType, "json")) return null
+        return decodeVariantValue(resolved.value, clazz)
     }
 
     /**
-     * Returns the assigned variant's configuration value decoded as a [Date]
-     * (ISO-8601 wire string), soft-nulling when the feature is
-     * disabled/unassigned, the declared `valueType` disagrees, or the value
-     * cannot be parsed. Requires [TogglyConfig.enableVariants], matching [getVariant].
+     * Returns the flag's value decoded as a [Date] (ISO-8601 wire string),
+     * soft-nulling when the feature is disabled, the declared `valueType`
+     * disagrees, or the value cannot be parsed. See [getStringValue] for rail resolution.
      */
     suspend fun getDateTimeValue(featureKey: String): java.util.Date? {
-        val variant = getVariant(featureKey) ?: return null
-        return decodeDateTimeValue(variant.configurationValue, variant.valueType)
+        val resolved = resolveFlagValue(featureKey) ?: return null
+        return decodeDateTimeValue(resolved.value, resolved.valueType)
     }
 
     private data class VariantSnapshot(

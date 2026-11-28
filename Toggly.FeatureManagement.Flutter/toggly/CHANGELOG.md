@@ -5,9 +5,15 @@
 ### Added
 - Typed flag getters `Toggly.getStringValue`, `getNumberValue`, `getJsonValue<T>`
   (optional `fromJson`), and `getDateTimeValue` (ISO-8601) soft-decode the
-  assigned variant's `configurationValue` by its declared `valueType`,
-  soft-nulling on a disabled feature, missing assignment, or a type mismatch
-  [OPS-2107]. Requires `enableVariants: true`, matching `getVariant`.
+  flag's value by its declared `valueType`, soft-nulling on a disabled
+  feature, missing value, or a type mismatch [OPS-2107]. Without
+  `enableVariants` they read the evaluated envelope
+  `{enabled, valueType, value}`; with it they use the assigned variant's
+  `configurationValue` (variant-less flags fall back to the envelope `value`).
+
+### Fixed
+- `{enabled, valueType, value}` evaluated envelopes are now parsed as boolean
+  flags (previously fail-closed to `false`) [OPS-2102].
 
 ## 2.0.0
 

@@ -2,12 +2,19 @@
 
 ### Added
 - Typed flag getters `getStringValue`, `getNumberValue`, `getJsonValue<T>(…, isT?)`,
-  and `getDateTimeValue` on `TogglyService` soft-decode the assigned variant's
-  `configurationValue` by its declared `valueType`, soft-nulling on a disabled
-  feature, missing assignment, or a type mismatch [OPS-2107]. Requires
-  `enableVariants: true`, matching `getVariant`.
+  and `getDateTimeValue` on `TogglyService` soft-decode a flag's value by its
+  declared `valueType`, soft-nulling on a disabled feature, missing value, or a
+  type mismatch [OPS-2107]. Without `enableVariants` they read the evaluated
+  envelope `{ enabled, valueType, value }`; with it they use the assigned
+  variant's `configurationValue` (variant-less flags fall back to the envelope
+  `value`).
 - Re-exported `decodeStringValue`, `decodeNumberValue`, `decodeJsonValue`,
   `decodeDateTimeValue`, and `valueTypeMatches`.
+
+### Fixed
+- Typed getters no longer return null for flags without variants when
+  `enableVariants` is off, and cached `{ enabled, valueType, value }`
+  envelopes are accepted on cold start [OPS-2102].
 
 ### Changed
 - `engines.node` floor raised from `>=18` to `>=22` (Node 18 and 20 are EOL).
