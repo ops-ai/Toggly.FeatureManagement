@@ -481,6 +481,7 @@ public final class TogglyClient implements AutoCloseable {
                     featureKey,
                     config.getFeatureDefaults(),
                     config.getDefaultFeatureState());
+            recordCheck(featureKey, enabled, effectiveContext);
             if (!enabled) {
                 return null;
             }
