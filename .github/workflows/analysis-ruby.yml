@@ -312,6 +312,7 @@ jobs:
             test -n "$resultset"
             python3 - "$json" "$resultset" "$pkg" "coverage/$pkg-coverage.json" "coverage/$pkg-resultset.json" "coverage/$pkg-server-coverage.json" <<'PY'
           import json
+          import os
           import sys
 
           source, resultset_source, package, output, resultset_output, server_output = sys.argv[1:]
@@ -342,15 +343,24 @@ jobs:
               json.dump(resultset, handle)
 
           # SonarQube Server's ruby SimpleCov sensor expects the standard
-          # JSON-formatter shape with repo-relative paths matching sonar.sources.
+          # JSON-formatter shape (path → {"lines": [...]}). Bare line arrays
+          # are rejected. Community Build 26.4 still resolves coverage keys
+          # via absolute paths (relative-key support landed later), so expand
+          # the remapped repo-relative keys against the checkout root.
+          checkout_root = os.getcwd()
           server_coverage = {}
           for path, result in report["coverage"].items():
+              abs_path = path if os.path.isabs(path) else os.path.join(checkout_root, path)
               if isinstance(result, dict) and "lines" in result:
-                  server_coverage[path] = result["lines"]
+                  server_coverage[abs_path] = result
               else:
-                  server_coverage[path] = result
+                  server_coverage[abs_path] = {"lines": result}
+          server_report = {
+              "meta": report.get("meta") or {"simplecov_version": "0.22.0"},
+              "coverage": server_coverage,
+          }
           with open(server_output, "w", encoding="utf-8") as handle:
-              json.dump({"meta": {"simplecov_version": "0.22.0"}, "coverage": server_coverage}, handle)
+              json.dump(server_report, handle)
           PY
             echo "Mapped coverage for $pkg: $json"
           done
