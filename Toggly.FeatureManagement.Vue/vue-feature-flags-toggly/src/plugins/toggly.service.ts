@@ -1128,9 +1128,9 @@ export class Toggly implements TogglyService {
         | { value?: unknown; configurationValue?: unknown }
         | undefined
       sourceValue =
-        variantEntry?.value !== undefined
-          ? variantEntry.value
-          : variantEntry?.configurationValue
+        variantEntry?.value === undefined
+          ? variantEntry?.configurationValue
+          : variantEntry.value
     }
     return decode(sourceValue, declaredValueType)
   }
