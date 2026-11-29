@@ -18,7 +18,6 @@ import {
   normalizeEvaluationClaims,
   isCacheLruEnabled,
   evaluateStoredFeatureKeys,
-  isEntityGate,
   normalizeEntityContext,
   toBooleanDefinitions,
   parseCacheLruIndex,
@@ -1102,8 +1101,10 @@ export class Toggly implements TogglyService {
     }
     const snapshot = this._captureEvaluation()
     const definition = snapshot.features?.[featureKey]
-    const envelope =
-      definition !== null && typeof definition === 'object' && !isEntityGate(definition)
+    // Include hybrid EntityGate + value envelopes (OPS-2102 wire). Pure gates
+    // have no top-level value/configurationValue and soft-null below.
+    const carrier =
+      definition !== null && typeof definition === 'object'
         ? (definition as unknown as Record<string, unknown>)
         : undefined
     // enableVariants reduces snapshot.features to plain booleans
@@ -1111,15 +1112,15 @@ export class Toggly implements TogglyService {
     // valueType. Fall back to the variant envelope's own valueType so
     // typed getters still see it (OPS-2102 review finding).
     const declaredValueType =
-      (envelope?.['valueType'] as FeatureValueType | undefined) ??
+      (carrier?.['valueType'] as FeatureValueType | undefined) ??
       snapshot.variants?.[featureKey]?.valueType ??
       null
     let sourceValue: unknown
-    if (envelope) {
+    if (carrier) {
       sourceValue =
-        envelope['value'] === undefined
-          ? envelope['configurationValue']
-          : envelope['value']
+        carrier['value'] === undefined
+          ? carrier['configurationValue']
+          : carrier['value']
     } else {
       // Prefer the variants-rail payload directly. getVariant requires a
       // variant name; enabled flags can still carry configurationValue/value

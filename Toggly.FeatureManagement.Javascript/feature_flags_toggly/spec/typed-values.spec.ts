@@ -218,6 +218,20 @@ describe('typed flag value getters (OPS-2102 / OPS-2105)', () => {
       const context = { kind: 'Order', key: '1', attributes: { Color: 'brown' } };
       expect(Toggly.getStringValue('OrderDiscount', context)).toBeNull();
     });
+
+    it('reads value fields from hybrid EntityGate + value envelopes', async () => {
+      await initWithDefs({
+        OrderDiscount: {
+          ...orderGate,
+          valueType: 'string',
+          value: 'VIP10',
+        },
+      });
+
+      const context = { kind: 'Order', key: '1', attributes: { Color: 'brown' } };
+      expect(Toggly.getStringValue('OrderDiscount', context)).toBe('VIP10');
+      expect(Toggly.getStringValue('OrderDiscount')).toBeNull();
+    });
   });
 
   describe('legacy variant-based flags (enableVariants)', () => {
