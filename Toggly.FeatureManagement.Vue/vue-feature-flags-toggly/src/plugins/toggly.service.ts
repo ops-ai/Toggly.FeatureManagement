@@ -38,6 +38,13 @@ import { HookExecutor } from './hooks';
 import type { EvaluatedVariantDef, VariantResult } from '../variant.types';
 import { decodeVariantValue } from '../utils/decode-variant-value';
 import {
+  decodeDateTimeValue,
+  decodeJsonValue,
+  decodeNumberValue,
+  decodeStringValue,
+  type FeatureValueType,
+} from '../utils/feature-value-codec';
+import {
   buildWebSocketUrl,
   getNextReconnectDelayMs,
   REFRESH_DEBOUNCE_MS,
@@ -57,6 +64,8 @@ import {
 export type { EvaluatedVariantDef, VariantResult } from '../variant.types';
 export type { EvaluatedDefinitions, TogglyEntityContext } from '@ops-ai/toggly-hooks-types';
 export { isEntityGate, mapEntityContext, normalizeEntityContext, registerContext } from '@ops-ai/toggly-hooks-types';
+
+type TogglyFeatureContextInput = TogglyEntityContext | Record<string, unknown> | null
 
 const canUseStorage = (() => {
   try { return typeof window !== 'undefined' && typeof window.localStorage !== 'undefined' }
@@ -393,28 +402,48 @@ export interface TogglyService {
     gate: string[],
     requirement: string,
     negate: boolean,
-    context?: TogglyEntityContext | Record<string, unknown> | null,
+    context?: TogglyFeatureContextInput,
     kind?: string,
   ) => Promise<boolean>
   evaluateFeatureGate: (
     featureKeys: string[],
     requirement: string,
     negate: boolean,
-    context?: TogglyEntityContext | Record<string, unknown> | null,
+    context?: TogglyFeatureContextInput,
     kind?: string,
   ) => Promise<boolean>
   isFeatureOn: (
     featureKey: string,
-    context?: TogglyEntityContext | Record<string, unknown> | null,
+    context?: TogglyFeatureContextInput,
     kind?: string,
   ) => Promise<boolean>
   isFeatureOff: (
     featureKey: string,
-    context?: TogglyEntityContext | Record<string, unknown> | null,
+    context?: TogglyFeatureContextInput,
     kind?: string,
   ) => Promise<boolean>
   getVariant: (featureKey: string) => VariantResult | null
   getVariantValue: <T = unknown>(featureKey: string, isT?: (v: unknown) => v is T) => T | null
+  getStringValue: (
+    featureKey: string,
+    context?: TogglyFeatureContextInput,
+    kind?: string,
+  ) => Promise<string | null>
+  getNumberValue: (
+    featureKey: string,
+    context?: TogglyFeatureContextInput,
+    kind?: string,
+  ) => Promise<number | null>
+  getJsonValue: (
+    featureKey: string,
+    context?: TogglyFeatureContextInput,
+    kind?: string,
+  ) => Promise<unknown>
+  getDateTimeValue: (
+    featureKey: string,
+    context?: TogglyFeatureContextInput,
+    kind?: string,
+  ) => Promise<Date | null>
   subscribeFeaturesRefresh: (listener: () => void) => () => void
   setLocalGates: (gates: LocalGate[]) => void
   notifyLocalGatesChanged: () => void
@@ -422,7 +451,7 @@ export interface TogglyService {
   setContext: (context: TogglyContextUpdate) => Promise<void>
   getEffectiveFlagValue: (
     featureKey: string,
-    context?: TogglyEntityContext | Record<string, unknown> | null,
+    context?: TogglyFeatureContextInput,
     kind?: string,
   ) => boolean
   registerContext: <T>(kind: string, mapper: (entity: T) => TogglyEntityContext) => void
@@ -965,7 +994,7 @@ export class Toggly implements TogglyService {
 
   _evaluateFeatureGate = async (
     gate: string[], requirement = 'all', negate = false,
-    context?: TogglyEntityContext | Record<string, unknown> | null, kind?: string,
+    context?: TogglyFeatureContextInput, kind?: string,
     snapshot?: EvaluationSnapshot,
   ) => {
     if (!snapshot) {
@@ -984,7 +1013,7 @@ export class Toggly implements TogglyService {
 
   evaluateFeatureGate = async (
     featureKeys: string[], requirement = 'all', negate = false,
-    context?: TogglyEntityContext | Record<string, unknown> | null, kind?: string,
+    context?: TogglyFeatureContextInput, kind?: string,
   ) => {
     const generation = this._generation
     await this._featuresLoaded()
@@ -1000,16 +1029,16 @@ export class Toggly implements TogglyService {
   }
 
   isFeatureOn = async (
-    featureKey: string, context?: TogglyEntityContext | Record<string, unknown> | null, kind?: string,
+    featureKey: string, context?: TogglyFeatureContextInput, kind?: string,
   ) => this.evaluateFeatureGate([featureKey], 'all', false, context, kind)
 
   isFeatureOff = async (
-    featureKey: string, context?: TogglyEntityContext | Record<string, unknown> | null, kind?: string,
+    featureKey: string, context?: TogglyFeatureContextInput, kind?: string,
   ) => this.evaluateFeatureGate([featureKey], 'all', true, context, kind)
 
   getEffectiveFlagValue(
     featureKey: string,
-    context?: TogglyEntityContext | Record<string, unknown> | null,
+    context?: TogglyFeatureContextInput,
     kind?: string,
   ): boolean {
     const snapshot = this._captureEvaluation()
@@ -1050,6 +1079,90 @@ export class Toggly implements TogglyService {
   ): T | null {
     return decodeVariantValue(this.getVariant(featureKey)?.configurationValue, isT)
   }
+
+  /**
+   * Resolve one typed flag value (OPS-2102).
+   *
+   * - Not enabled → `null`.
+   * - Declared `valueType` (from the evaluated envelope; legacy catalogs omit
+   *   it) mismatching `decode`'s own type soft-nulls instead of throwing.
+   * - Source value: the evaluated envelope's `value`, else its
+   *   `configurationValue`, else the assigned variant's `configurationValue`.
+   */
+  private readonly _resolveTypedValue = async <T>(
+    featureKey: string,
+    decode: (raw: unknown, declared?: FeatureValueType | null) => T | null,
+    context?: TogglyFeatureContextInput,
+    kind?: string,
+  ): Promise<T | null> => {
+    const enabled = await this.isFeatureOn(featureKey, context, kind)
+    if (!enabled) {
+      return null
+    }
+    const snapshot = this._captureEvaluation()
+    const definition = snapshot.features?.[featureKey]
+    // Include hybrid EntityGate + value envelopes (OPS-2102 wire). Pure gates
+    // have no top-level value/configurationValue and soft-null below.
+    const carrier =
+      definition !== null && typeof definition === 'object'
+        ? (definition as unknown as Record<string, unknown>)
+        : undefined
+    // enableVariants reduces snapshot.features to plain booleans
+    // (see variantDefsToFlags), which drops the catalog's declared
+    // valueType. Fall back to the variant envelope's own valueType so
+    // typed getters still see it (OPS-2102 review finding).
+    const declaredValueType =
+      (carrier?.['valueType'] as FeatureValueType | undefined) ??
+      snapshot.variants?.[featureKey]?.valueType ??
+      null
+    let sourceValue: unknown
+    if (carrier) {
+      sourceValue =
+        carrier['value'] === undefined
+          ? carrier['configurationValue']
+          : carrier['value']
+    } else {
+      // Prefer the variants-rail payload directly. getVariant requires a
+      // variant name; enabled flags can still carry configurationValue/value
+      // without one (or after clients strip the default projection).
+      const variantEntry = snapshot.variants?.[featureKey] as
+        | { value?: unknown; configurationValue?: unknown }
+        | undefined
+      sourceValue =
+        variantEntry?.value === undefined
+          ? variantEntry?.configurationValue
+          : variantEntry.value
+    }
+    return decode(sourceValue, declaredValueType)
+  }
+
+  /** Typed getter for `string` flag values. Returns `null` when disabled, unset, or mistyped. */
+  getStringValue = (
+    featureKey: string,
+    context?: TogglyFeatureContextInput,
+    kind?: string,
+  ): Promise<string | null> => this._resolveTypedValue(featureKey, decodeStringValue, context, kind)
+
+  /** Typed getter for `number` flag values. Returns `null` when disabled, unset, or mistyped. */
+  getNumberValue = (
+    featureKey: string,
+    context?: TogglyFeatureContextInput,
+    kind?: string,
+  ): Promise<number | null> => this._resolveTypedValue(featureKey, decodeNumberValue, context, kind)
+
+  /** Typed getter for `json` flag values (object/array). Returns `null` when disabled, unset, or mistyped. */
+  getJsonValue = (
+    featureKey: string,
+    context?: TogglyFeatureContextInput,
+    kind?: string,
+  ): Promise<unknown> => this._resolveTypedValue(featureKey, decodeJsonValue, context, kind)
+
+  /** Typed getter for `datetime` flag values, decoded to a `Date`. Returns `null` when disabled, unset, or mistyped. */
+  getDateTimeValue = (
+    featureKey: string,
+    context?: TogglyFeatureContextInput,
+    kind?: string,
+  ): Promise<Date | null> => this._resolveTypedValue(featureKey, decodeDateTimeValue, context, kind)
 
   /**
    * Subscribe to feature (and variant) data updates after HTTP refresh or WebSocket-driven reload.

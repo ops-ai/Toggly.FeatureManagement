@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.12.0
+
+2026-11-28
+
+### Added
+- Typed flag getters `getStringValue`, `getNumberValue`, `getJsonValue`
+  (untyped, reified, and `Class<T>`), and `getDateTimeValue` (ISO-8601) on
+  `TogglyService` and `Toggly` soft-decode a flag's value by its declared
+  `valueType`, soft-nulling on a disabled feature, missing value, or a type
+  mismatch [OPS-2107]. Without `TogglyConfig.enableVariants` they read the
+  evaluated envelope `{enabled, valueType, value}` from `evaluated-signed`;
+  with it they use the assigned variant's `configurationValue` (variant-less
+  flags fall back to the envelope `value`).
+
+### Fixed
+- Typed getters no longer return null for flags without variants when
+  `enableVariants` is false, and `{enabled, valueType, value}` envelopes are
+  now parsed as boolean flags instead of failing closed [OPS-2102].
+
 ## 1.11.0
 
 2026-11-04

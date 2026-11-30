@@ -27,7 +27,16 @@ data class EntityGate(
 )
 
 sealed class EvaluatedDefinition {
-    data class BooleanValue(val value: Boolean) : EvaluatedDefinition()
+    /**
+     * Plain boolean rail entry. [valueType] / [rawValue] carry the OPS-2102
+     * evaluated envelope (`{enabled, valueType, value}`) for typed getters; both
+     * stay null for bare boolean payloads.
+     */
+    data class BooleanValue(
+        val value: Boolean,
+        val valueType: String? = null,
+        val rawValue: Any? = null
+    ) : EvaluatedDefinition()
     data class Gate(val gate: EntityGate) : EvaluatedDefinition()
 }
 
@@ -165,10 +174,21 @@ fun parseDefinitionValue(value: JsonElement): EvaluatedDefinition {
         }
     }
     if (value is JsonObject) {
-        val gate = parseEntityGate(value) ?: return EvaluatedDefinition.BooleanValue(false)
-        return EvaluatedDefinition.Gate(gate)
+        parseEntityGate(value)?.let { return EvaluatedDefinition.Gate(it) }
+        return parseEvaluatedEnvelope(value) ?: EvaluatedDefinition.BooleanValue(false)
     }
     return EvaluatedDefinition.BooleanValue(false)
+}
+
+/**
+ * Parses an OPS-2102 evaluated envelope `{enabled, valueType?, value?|configurationValue?}`.
+ * Returns null (caller fails closed) when `enabled` is missing or not a boolean.
+ */
+private fun parseEvaluatedEnvelope(obj: JsonObject): EvaluatedDefinition.BooleanValue? {
+    val enabled = (obj["enabled"] as? JsonPrimitive)?.booleanOrNull ?: return null
+    val valueType = (obj["valueType"] as? JsonPrimitive)?.contentOrNull
+    val rawValue = (obj["value"] ?: obj["configurationValue"])?.let(::jsonElementToKotlinValue)
+    return EvaluatedDefinition.BooleanValue(enabled, valueType, rawValue)
 }
 
 fun parseEntityGate(obj: JsonObject): EntityGate? {
