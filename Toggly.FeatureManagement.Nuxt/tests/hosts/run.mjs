@@ -14,13 +14,19 @@ import { verifyRuntimePolicy } from './runtime-policy.test.mjs'
 import { ensureTogglySegmentsDist } from '../../../.github/scripts/ensure-toggly-segments-dist.mjs'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
-const version = process.argv[2] || '4.6.3'
+const version = process.argv[2] || '4.7.0'
 const lockMode = process.argv[3] || 'fresh'
 const lockOnly = process.argv.includes('--lock-only')
 assert(['fresh', 'record', 'locked'].includes(lockMode), 'use fresh, record, or locked mode')
 const retainedNode18 = version === '3.16.2'
 assert(!retainedNode18 || lockMode === 'locked' || (lockMode === 'record' && lockOnly), 'Nuxt 3.16.2 is the frozen Node 18 compatibility profile; use locked mode')
 const lockDir = join(root, 'tests/hosts/locks', version)
+/** Nuxt 4.7.0 declares vue@^3.5.46; keep prior proven hosts on 3.5.44. */
+function vuePinFor(nuxtVersion) {
+  const [major, minor] = nuxtVersion.split('.').map(Number)
+  if (major >= 4 && minor >= 7) return '3.5.46'
+  return '3.5.44'
+}
 await withResources(async own => {
 const work = await mkdtemp(join(tmpdir(), `nuxt-toggly-${version}-`))
 own(() => rm(work,{recursive:true,force:true}))
@@ -80,7 +86,7 @@ const dependencies = retainedNode18
   ? { nuxt: version, '@nuxt/kit': '3.16.2', vue: '3.5.13', playwright: '1.51.1', typescript: '5.7.3', 'vue-tsc': '2.2.4' }
   // Playwright 1.60+ vendors the yauzl destroy-lifecycle fix; 1.58.2 hangs
   // forever extracting Chromium on Node 24.16+ / 26 after download hits 100%.
-  : { nuxt: version, vue: '3.5.44', playwright: '1.64.1', typescript: '5.9.3', 'vue-tsc': '3.2.4' }
+  : { nuxt: version, vue: vuePinFor(version), playwright: '1.64.1', typescript: '5.9.3', 'vue-tsc': '3.2.4' }
 if (process.env.TOGGLY_CLIENT_TELEMETRY_SOURCE) {
   const reporterSource = resolve(process.env.TOGGLY_CLIENT_TELEMETRY_SOURCE)
   const reporterPackage = JSON.parse(await readFile(join(reporterSource, 'package.json')))
