@@ -119,11 +119,12 @@ export function applyEntityGate(
 }
 
 function evaluateRule(rule: EntityGateRule, attributes: Record<string, unknown>): boolean {
+  const expected = primitiveRuleValue(rule?.value)
   if (
     rule == null ||
     typeof rule.op !== 'string' ||
     typeof rule.property !== 'string' ||
-    typeof rule.value !== 'string'
+    expected === undefined
   ) {
     return false
   }
@@ -138,18 +139,32 @@ function evaluateRule(rule: EntityGateRule, attributes: Record<string, unknown>)
   const valueType = rule.type ?? 'string'
 
   if (equalityOps.has(op)) {
-    return compareEquality(actual, rule.value, op === 'eq')
+    return compareEquality(actual, expected, op === 'eq')
   }
   if (comparisonOps.has(op)) {
-    return compareOrdered(actual, rule.value, valueType, op)
+    return compareOrdered(actual, expected, valueType, op)
   }
   if (inOps.has(op)) {
-    return compareIn(actual, rule.value)
+    return compareIn(actual, expected)
   }
   if (containsOps.has(op)) {
-    return compareContains(actual, rule.value, valueType)
+    return compareContains(actual, expected, valueType)
   }
   return false
+}
+
+/** String, finite number, or boolean. Other values fail closed so `.toLowerCase` cannot throw. */
+function primitiveRuleValue(value: unknown): string | undefined {
+  if (typeof value === 'string') {
+    return value
+  }
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return String(value)
+  }
+  if (typeof value === 'boolean') {
+    return value ? 'true' : 'false'
+  }
+  return undefined
 }
 
 function findAttributeKey(

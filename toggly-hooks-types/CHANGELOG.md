@@ -9,8 +9,9 @@
 
 ### Fixed
 
-- Entity gate comparisons with a non-string operator, property, or value fail
-  closed instead of throwing [OPS-2093].
+- Entity gate comparisons with a non-string operator or property fail closed.
+  Numeric and boolean rule values compare as their text form. Other
+  non-string values fail closed [OPS-2093].
 
 ## [1.4.7] - 2026-11-05
 
