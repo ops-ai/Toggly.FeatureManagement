@@ -139,7 +139,7 @@ jobs:
           ruby-version: '3.3'
 
       - name: Configure RubyGems credentials (Trusted Publishing)
-        uses: rubygems/configure-rubygems-credentials@v2.1.0
+        uses: rubygems/configure-rubygems-credentials@v2.2.0
 
       - name: Build and publish gems
         run: |
