@@ -48,12 +48,23 @@ function loadFixtures(): ParityFixture[] {
     )
 }
 
+/**
+ * Map fixture context into per-call overrides. createTogglyClient.init() mints
+ * a sticky UUID when config identity is omitted; empty-context fixtures must
+ * pass explicit `identity: ''` so local eval stays anonymous (fail-closed for
+ * partial Targeting rollout) instead of inheriting that minted UUID.
+ */
 function buildOverrides(fixture: ParityFixture): EvalContextOverrides {
   const base = fixture.context ?? {}
-  if (!fixture.httpHeaders) return base
+  if (!fixture.httpHeaders) {
+    return {
+      ...base,
+      identity: base.identity ?? '',
+    }
+  }
   const mapped = fromHttpRequest(fixture.httpHeaders, base)
   return {
-    identity: mapped.identity,
+    identity: mapped.identity ?? '',
     groups: mapped.groups,
     claims: mapped.claims,
     request: mapped.request,

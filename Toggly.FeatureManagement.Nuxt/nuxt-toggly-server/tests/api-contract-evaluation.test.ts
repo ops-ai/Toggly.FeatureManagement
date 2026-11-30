@@ -53,10 +53,25 @@ function loadFixtures(): ParityFixture[] {
     )
 }
 
+/**
+ * Map fixture context into server FeatureCheckOptions. initServerToggly mints
+ * a sticky UUID when config identity is omitted; empty-context fixtures must
+ * pass explicit `identity: ''` so isServerFeatureOn stays anonymous (fail-closed
+ * for partial Targeting rollout) instead of inheriting that minted UUID.
+ */
 function buildOptions(fixture: ParityFixture): FeatureCheckOptions {
   const base = fixture.context ?? {}
-  if (!fixture.httpHeaders) return base
-  return { ...base, headers: fixture.httpHeaders }
+  if (!fixture.httpHeaders) {
+    return {
+      ...base,
+      identity: base.identity ?? '',
+    }
+  }
+  return {
+    ...base,
+    identity: base.identity ?? '',
+    headers: fixture.httpHeaders,
+  }
 }
 
 const mockFetch = vi.fn()
