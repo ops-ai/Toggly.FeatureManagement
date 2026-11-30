@@ -12,7 +12,7 @@ plugins {
 
 allprojects {
     group = "io.toggly"
-    version = "1.11.1"
+    version = "1.12.0"
 }
 
 dependencies {
