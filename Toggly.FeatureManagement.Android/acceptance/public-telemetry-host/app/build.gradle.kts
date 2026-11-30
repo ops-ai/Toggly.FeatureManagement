@@ -5,7 +5,12 @@ plugins {
 
 android {
     namespace = "io.toggly.acceptance"
-    compileSdk = 37
+    // Compose BOM 2026.11 / Compose UI 1.13 require compileSdk 37.1+
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 1
+        }
+    }
 
     defaultConfig {
         applicationId = "io.toggly.acceptance.telemetry"

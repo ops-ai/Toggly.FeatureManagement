@@ -6,7 +6,9 @@ agp = "9.5.3"
 ksp = "2.3.14"
 
 # Android SDK (API 37 = Android 17; minSdk floor stays 24)
+# Compose BOM 2026.11 / Compose UI 1.13 require compileSdk 37.1+ (AAR metadata).
 compileSdk = "37"
+compileSdkMinor = "1"
 minSdk = "24"
 targetSdk = "37"
 
