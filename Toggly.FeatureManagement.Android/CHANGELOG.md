@@ -18,6 +18,8 @@
 - Typed getters no longer return null for flags without variants when
   `enableVariants` is false, and `{enabled, valueType, value}` envelopes are
   now parsed as boolean flags instead of failing closed [OPS-2102].
+- A null slot in the targeting groups list no longer crashes initialization.
+  The null slot is ignored. A real group beside it is still sent [OPS-2093].
 
 ## 1.11.0
 

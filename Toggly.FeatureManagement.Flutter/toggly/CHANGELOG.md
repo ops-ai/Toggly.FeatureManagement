@@ -14,6 +14,9 @@
 ### Fixed
 - `{enabled, valueType, value}` evaluated envelopes are now parsed as boolean
   flags (previously fail-closed to `false`) [OPS-2102].
+- A null slot in the targeting groups list no longer throws during `init` or
+  `setContext`. The slot is ignored. A real group beside it is still sent.
+  Identity stays a string, so a numeric user id cannot be passed [OPS-2093].
 
 ## 2.0.0
 
