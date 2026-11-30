@@ -214,57 +214,67 @@ def extract_raw_defs_json(body: str) -> Optional[str]:
     return None
 
 
+def _payload_definition_items(data: Any) -> list[Any]:
+    if isinstance(data, list):
+        return data
+    if isinstance(data, dict):
+        return data.get("defs") or data.get("features") or data.get("definitions") or []
+    return []
+
+
+def _parse_feature_filters(item: dict[str, Any]) -> list[FeatureFilter]:
+    filters: list[FeatureFilter] = []
+    for raw in item.get("filters", []):
+        if isinstance(raw, dict) and raw.get("name"):
+            filters.append(
+                FeatureFilter(
+                    name=raw["name"],
+                    parameters=raw.get("parameters", {}),
+                )
+            )
+    return filters
+
+
+def _definition_value_from_item(item: dict[str, Any]) -> Any:
+    if item.get("value") is not None:
+        return item.get("value")
+    return item.get("configurationValue", item.get("configuration_value"))
+
+
+def _feature_definition_from_item(item: dict[str, Any]) -> FeatureDefinition | None:
+    feature_key = item.get("featureKey") or item.get("feature_key")
+    if not feature_key:
+        return None
+
+    variants = [
+        v
+        for v in (Variant.from_dict(x) for x in item.get("variants") or [])
+        if v is not None
+    ]
+    return FeatureDefinition(
+        feature_key=feature_key,
+        filters=_parse_feature_filters(item),
+        requirement_type=item.get("requirementType", "Any"),
+        context_kind=item.get("contextKind"),
+        context_requirement_type=item.get("contextRequirementType"),
+        secured_feature=item.get("securedFeature", False),
+        metrics=item.get("metrics"),
+        variants=variants,
+        allocation=Allocation.from_dict(item.get("allocation")),
+        value_type=item.get("value_type") or item.get("valueType"),
+        value=_definition_value_from_item(item),
+    )
+
+
 def parse_definitions_payload(data: Any) -> list[FeatureDefinition]:
     """Parse feature definitions from an API JSON payload."""
     definitions: list[FeatureDefinition] = []
-
-    items: list[Any]
-    if isinstance(data, list):
-        items = data
-    elif isinstance(data, dict):
-        items = data.get("defs") or data.get("features") or data.get("definitions") or []
-    else:
-        items = []
-
-    for item in items:
+    for item in _payload_definition_items(data):
         if not isinstance(item, dict):
             continue
-
-        feature_key = item.get("featureKey") or item.get("feature_key")
-        if not feature_key:
-            continue
-
-        filters = []
-        for f in item.get("filters", []):
-            if isinstance(f, dict) and f.get("name"):
-                filters.append(
-                    FeatureFilter(
-                        name=f["name"],
-                        parameters=f.get("parameters", {}),
-                    )
-                )
-
-        variants = [
-            v
-            for v in (Variant.from_dict(x) for x in item.get("variants") or [])
-            if v is not None
-        ]
-        allocation = Allocation.from_dict(item.get("allocation"))
-
-        definitions.append(
-            FeatureDefinition(
-                feature_key=feature_key,
-                filters=filters,
-                requirement_type=item.get("requirementType", "Any"),
-                context_kind=item.get("contextKind"),
-                context_requirement_type=item.get("contextRequirementType"),
-                secured_feature=item.get("securedFeature", False),
-                metrics=item.get("metrics"),
-                variants=variants,
-                allocation=allocation,
-            )
-        )
-
+        parsed = _feature_definition_from_item(item)
+        if parsed is not None:
+            definitions.append(parsed)
     return definitions
 
 

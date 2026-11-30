@@ -17,7 +17,8 @@ public actor TogglyService {
 
     private var definitions: EvaluatedDefinitions?
     private var features: FeatureFlags?
-    /// Server-evaluated variant assignments, populated only when `config.enableVariants` is `true`.
+    /// Server-evaluated variant assignments when `config.enableVariants` is `true`; otherwise the
+    /// plain rail's value envelopes (`getVariant` stays `nil` without `enableVariants`).
     private var variantDefs: EvaluatedVariantDefs?
     private var featuresLoading = false
     private var contextGeneration = 0
@@ -423,7 +424,7 @@ public actor TogglyService {
             return nil
         }
         await record(variant)
-        return VariantResult(name: variant, configurationValue: entry.configurationValue)
+        return VariantResult(name: variant, configurationValue: entry.configurationValue, valueType: entry.valueType)
     }
 
     /// Returns `VariantResult.configurationValue` for `featureKey`, or `nil` when
@@ -439,6 +440,86 @@ public actor TogglyService {
         as type: T.Type = T.self
     ) async -> T? {
         VariantValueDecoder.decode(await getVariantValue(featureKey), as: type)
+    }
+
+    // MARK: - Typed flag values
+
+    /// Resolves the raw value + declared `valueType` a typed getter decodes.
+    ///
+    /// - `config.enableVariants`: the assigned variant's `configurationValue`
+    ///   (as `getVariant`); a variant-less flag falls back to its envelope `value`.
+    /// - Otherwise: the evaluated boolean rail's `{ enabled, valueType, value }`
+    ///   envelope. No variants required.
+    ///
+    /// Returns `nil` for a missing, disabled, gated, or valueless flag.
+    private func resolveFlagValue(_ featureKey: String) async -> (value: Any?, valueType: String?)? {
+        if config.enableVariants {
+            if let variant = await getVariant(featureKey) {
+                return (variant.configurationValue, variant.valueType)
+            }
+        } else {
+            await ensureFeaturesLoaded()
+        }
+        guard let entry = variantDefs?[featureKey], entry.enabled, entry.variant == nil,
+              let value = entry.value, !(value is NSNull),
+              features?[featureKey] ?? config.featureDefaults[featureKey] ?? false else {
+            if !config.enableVariants {
+                await telemetry?.recordVariantCheck(featureKey, label: "disabled", attribution: attribution)
+            }
+            return nil
+        }
+        if !config.enableVariants {
+            await telemetry?.recordVariantCheck(featureKey, label: "enabled", attribution: attribution)
+        }
+        return (value, entry.valueType)
+    }
+
+    /// Returns the flag's value decoded as a `String`, soft-nulling when the
+    /// feature is disabled, the declared `valueType` disagrees, or the value is
+    /// not a string. Reads the evaluated envelope `value` without `enableVariants`;
+    /// with it, reads the assigned variant's `configurationValue`.
+    public func getStringValue(_ featureKey: String) async -> String? {
+        guard let resolved = await resolveFlagValue(featureKey) else { return nil }
+        return FeatureValueDecoder.decodeStringValue(resolved.value, declaredType: resolved.valueType)
+    }
+
+    /// Returns the flag's value decoded as a `Double`, soft-nulling when the
+    /// feature is disabled, the declared `valueType` disagrees, or the value
+    /// cannot be parsed as a number. See `getStringValue(_:)` for rail resolution.
+    public func getNumberValue(_ featureKey: String) async -> Double? {
+        guard let resolved = await resolveFlagValue(featureKey) else { return nil }
+        return FeatureValueDecoder.decodeNumberValue(resolved.value, declaredType: resolved.valueType)
+    }
+
+    /// Returns the flag's value as untyped JSON (dictionary, array, or scalar),
+    /// soft-nulling when the feature is disabled or the declared `valueType`
+    /// disagrees. See `getStringValue(_:)` for rail resolution.
+    public func getJsonValue(_ featureKey: String) async -> Any? {
+        guard let resolved = await resolveFlagValue(featureKey) else { return nil }
+        return FeatureValueDecoder.decodeJsonValue(resolved.value, declaredType: resolved.valueType)
+    }
+
+    /// Soft-decodes the flag's value as `T`, soft-nulling when the feature is
+    /// disabled, the declared `valueType` disagrees, or the value fails to decode
+    /// as `T`. See `getStringValue(_:)` for rail resolution.
+    public func getJsonValue<T: Decodable>(
+        _ featureKey: String,
+        as type: T.Type = T.self
+    ) async -> T? {
+        guard let resolved = await resolveFlagValue(featureKey) else { return nil }
+        return FeatureValueDecoder.decodeJsonValue(
+            resolved.value,
+            declaredType: resolved.valueType,
+            as: type
+        )
+    }
+
+    /// Returns the flag's value decoded as a `Date` (ISO-8601 wire string),
+    /// soft-nulling when the feature is disabled, the declared `valueType`
+    /// disagrees, or the value cannot be parsed. See `getStringValue(_:)` for rail resolution.
+    public func getDateTimeValue(_ featureKey: String) async -> Date? {
+        guard let resolved = await resolveFlagValue(featureKey) else { return nil }
+        return FeatureValueDecoder.decodeDateTimeValue(resolved.value, declaredType: resolved.valueType)
     }
 
     // MARK: - Identity
@@ -825,6 +906,7 @@ public actor TogglyService {
             return ParsedFeatureFlags(
                 definitions: wrapped,
                 flags: toBooleanDefinitions(wrapped),
+                variantDefs: raw.map(parseEvaluatedValueEnvelopes(from:)),
                 defsRaw: raw
             )
         }
@@ -851,6 +933,7 @@ public actor TogglyService {
             return ParsedFeatureFlags(
                 definitions: definitions,
                 flags: toBooleanDefinitions(definitions),
+                variantDefs: parseEvaluatedValueEnvelopes(from: defsRaw),
                 defsRaw: defsRaw,
                 timestamp: envelope.timestamp,
                 signature: envelope.signature,
@@ -1055,7 +1138,11 @@ public actor TogglyService {
 
         switch await verifyOrInvalidateCachedSignature(cacheData, cacheKey: cacheKey, generation: generation) {
         case .trusted:
-            return CachedDefinitions(definitions: parsed, flags: flags)
+            return CachedDefinitions(
+                definitions: parsed,
+                flags: flags,
+                variantDefs: parseEvaluatedValueEnvelopes(from: cacheData.flags)
+            )
         case .invalidated:
             return CachedDefinitions(
                 definitions: fromBooleanDefaults(config.featureDefaults),
@@ -1197,7 +1284,8 @@ public actor TogglyService {
     private struct ParsedFeatureFlags {
         let definitions: EvaluatedDefinitions
         let flags: FeatureFlags
-        /// Populated only when `config.enableVariants` is `true`.
+        /// Variant assignments when `config.enableVariants` is `true`; otherwise the
+        /// plain rail's OPS-2102 value envelopes (read only by typed value getters).
         let variantDefs: EvaluatedVariantDefs?
         let defsRaw: String?
         let timestamp: Int64?
