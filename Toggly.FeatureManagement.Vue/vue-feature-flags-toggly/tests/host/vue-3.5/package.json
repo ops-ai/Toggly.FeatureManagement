@@ -11,7 +11,7 @@
     "@vitejs/plugin-vue": "4.6.2",
     "typescript": "5.9.3",
     "vite": "4.5.14",
-    "vue": "3.5.44",
+    "vue": "3.5.47",
     "vue-tsc": "2.2.12"
   }
 }

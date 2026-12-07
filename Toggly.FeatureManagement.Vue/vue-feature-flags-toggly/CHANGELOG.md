@@ -3,8 +3,11 @@
 ### Changed
 - Declare `vue` `^3.2.45` as a peer dependency (and keep it as a pinned
   `3.2.45` devDependency for builds) so consumers do not get a second Vue copy.
-- Prove packed hosts on Vue **3.2.45** (declared floor) and **3.5.44** (current
+- Prove packed hosts on Vue **3.2.45** (declared floor) and **3.5.47** (current
   latest) across Node **22 / 24 / 26**; require Node.js `>=22`.
+- Bump `@ops-ai/toggly-hooks-types` to `^1.5.0` so evaluated `{ enabled, valueType,
+  value }` envelopes resolve correctly for typed flag getters without relying on
+  the CI monorepo overlay.
 - Bump package toolchain devDependencies (Vite 8, Vitest 5, `@vitejs/plugin-vue`
   6, TypeScript 5.4, jsdom 30, `@types/node` 22) while keeping `vue-tsc` 1.x for
   declaration emit against the Vue 3.2.45 floor. Vitest 5 is required for Node
