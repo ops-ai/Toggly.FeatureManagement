@@ -11,7 +11,7 @@ dependencies:
     
   feature_flags_toggly:
     path: ../
-    version: 2.0.0
+    version: 2.1.0
   benchmark_harness: ^2.4.0
 
 dev_dependencies:
