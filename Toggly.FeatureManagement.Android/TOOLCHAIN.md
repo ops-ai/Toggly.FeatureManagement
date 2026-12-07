@@ -10,7 +10,8 @@ Programme: [OPS-1563](https://linear.app/opsai/issue/OPS-1563) / [OPS-1566](http
 | Gradle | 9.6.0 |
 | Kotlin | 2.4.21 (AGP built-in Kotlin; Compose/Serialization plugin pins) |
 | KSP | 2.3.13 |
-| compileSdk / targetSdk | 37 |
+| compileSdk | 37.1 (minor required by Compose 1.13.1+) |
+| targetSdk | 37 |
 | minSdk | 24 (floor; do not raise) |
 | Compose BOM | 2026.09.00 |
 | mockk | 1.14.11 |
