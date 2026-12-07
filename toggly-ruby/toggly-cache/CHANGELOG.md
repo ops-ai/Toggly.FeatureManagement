@@ -10,7 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - Packed-host CI now exercises Redis client 4.8.1 (latest 4.x), 5.4.1 (latest
-  5.x), and 6.0.0 (latest 6.x). Declared floor remains `redis >= 4.0`.
+  5.x), and 6.1.1 (latest 6.x). Declared floor remains `redis >= 4.0`.
+- CI Ruby hosts bumped to 3.3.14 / 3.4.13 / 4.0.10 (declared floor remains
+  Ruby `>= 3.3.0`).
 
 ## [0.2.0] - 2026-10-25
 
