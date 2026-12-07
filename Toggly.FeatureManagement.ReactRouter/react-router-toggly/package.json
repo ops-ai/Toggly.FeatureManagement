@@ -72,7 +72,7 @@
     "jest-environment-jsdom": "^29.7.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
-    "react-router": "^7.18.5",
+    "react-router": "^7.18.7",
     "ts-jest": "^29.4.15",
     "tslib": "^2.8.1",
     "tsup": "^8.5.1",
