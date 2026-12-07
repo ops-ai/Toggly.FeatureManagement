@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- HTTP definitions API contract evaluation tests: real local `/definitions/`
+  payloads (bare array and `{ defs }` envelope) through public
+  `TogglyClient.is_enabled` / `refresh` (Node-parity weekly-upkeep coverage).
+
+### Compatibility
+- Packed-host / telemetry notes: Python ≥3.10 resolves current grpcio
+  (verified with 1.86.0). Open `protobuf>=4.25.0` continues to include
+  protobuf 7.x (verified with 7.36.2).
+
 ## 1.4.0 - 2026-11-28
 
 ### Added
@@ -30,8 +42,8 @@
   coverage. Declared floor remains `requires-python >=3.8`.
 - Document telemetry extras against current grpcio/protobuf lines: Python 3.8
   stays on `grpcio>=1.62,<1.71`, Python 3.9 on `grpcio>=1.80,<1.81`, and
-  Python ≥3.10 resolves to current grpcio (verified with 1.85.1). Open
-  `protobuf>=4.25.0` continues to include protobuf 7.x (verified with 7.36.2).
+  Python ≥3.10 resolves to current grpcio. Open `protobuf>=4.25.0` continues
+  to include protobuf 7.x.
 - Keep Python 3.8/3.9 floor CI jobs on `ubuntu-24.04` because
   `ubuntu-latest` (26.04) has no `actions/setup-python` builds for those
   versions; newer Python legs remain on `ubuntu-latest`.
