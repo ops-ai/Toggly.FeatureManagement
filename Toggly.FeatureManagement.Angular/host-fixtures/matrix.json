@@ -55,7 +55,7 @@
   },
   {
     "fixture": "angular-20",
-    "angular": "20.3.35",
+    "angular": "20.3.36",
     "cli": "20.3.43",
     "typescript": "5.9.3",
     "node": "24.18.0",
@@ -64,8 +64,8 @@
   },
   {
     "fixture": "angular-21",
-    "angular": "21.2.26",
-    "cli": "21.2.31",
+    "angular": "21.2.27",
+    "cli": "21.2.32",
     "typescript": "5.9.3",
     "node": "24.18.0",
     "mode": "zoneless OnPush",
@@ -73,7 +73,7 @@
   },
   {
     "fixture": "angular-22",
-    "angular": "22.3.0",
+    "angular": "22.3.2",
     "cli": "22.3.0",
     "typescript": "6.0.3",
     "node": "24.18.0",
