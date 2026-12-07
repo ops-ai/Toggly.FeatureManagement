@@ -617,7 +617,7 @@ test('runs Astro packed hosts for majors 5/6/7 across Node 22/24/26', () => {
     new URL('../../Toggly.FeatureManagement.Astro/tests/run-packed-host.mjs', import.meta.url),
     'utf8',
   );
-  assert.match(packedHost, /astro: '7\.4\.12'/);
+  assert.match(packedHost, /astro: '7\.4\.14'/);
 });
 
 test('classifies the JavaScript packed browser harness as test code in both scanners', () => {
