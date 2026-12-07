@@ -4,7 +4,7 @@ go 1.26.0
 
 require (
 	github.com/ops-ai/Toggly.FeatureManagement/toggly-go v0.13.3
-	go.mongodb.org/mongo-driver/v2 v2.10.0
+	go.mongodb.org/mongo-driver/v2 v2.10.1
 )
 
 require (
