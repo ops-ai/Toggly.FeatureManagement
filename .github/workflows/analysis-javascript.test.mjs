@@ -519,7 +519,7 @@ test('Vue declares vue as a peer and packed hosts prove floor plus latest', () =
     'utf8',
   );
   assert.match(hostScript, /directory: 'vue-3\.2',\s*version: '3\.2\.45'/);
-  assert.match(hostScript, /directory: 'vue-3\.5',\s*version: '3\.5\.44'/);
+  assert.match(hostScript, /directory: 'vue-3\.5',\s*version: '3\.5\.47'/);
 
   const floorHost = JSON.parse(
     readFileSync(
@@ -540,7 +540,7 @@ test('Vue declares vue as a peer and packed hosts prove floor plus latest', () =
     ),
   );
   assert.equal(floorHost.devDependencies.vue, '3.2.45');
-  assert.equal(latestHost.devDependencies.vue, '3.5.44');
+  assert.equal(latestHost.devDependencies.vue, '3.5.47');
 
   const browserHosts = selectAnalysis('Vue');
   assert.equal(browserHosts.runBrowserHosts, 'true');
