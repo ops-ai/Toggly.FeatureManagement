@@ -6,7 +6,10 @@ agp = "9.5.3"
 ksp = "2.3.15"
 
 # Android SDK (API 37 = Android 17; minSdk floor stays 24)
+# Compose BOM 2026.12 / Compose 1.13.1 requires compileSdk 37.1+.
+# targetSdk stays major-only (cannot target a minor SDK).
 compileSdk = "37"
+compileSdkMinor = "1"
 minSdk = "24"
 targetSdk = "37"
 

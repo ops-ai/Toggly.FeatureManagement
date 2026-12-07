@@ -1275,7 +1275,7 @@ class TogglyService(
         }
     }
 
-    private fun startWebSocket() = whileActive {
+    private fun startWebSocket(): Unit = whileActive {
         if (!config.enableLiveUpdates || config.appKey == null) return
 
         stopWebSocket()
