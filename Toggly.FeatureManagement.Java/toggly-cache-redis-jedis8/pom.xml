@@ -16,7 +16,7 @@
     <description>Jedis 8 Redis caching adapter for Toggly feature flag definitions</description>
 
     <properties>
-        <jedis8.version>8.0.2</jedis8.version>
+        <jedis8.version>8.1.0</jedis8.version>
     </properties>
 
     <dependencies>
@@ -50,6 +50,16 @@
         <dependency>
             <groupId>org.mockito</groupId>
             <artifactId>mockito-core</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.mockito</groupId>
+            <artifactId>mockito-junit-jupiter</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.assertj</groupId>
+            <artifactId>assertj-core</artifactId>
             <scope>test</scope>
         </dependency>
     </dependencies>
