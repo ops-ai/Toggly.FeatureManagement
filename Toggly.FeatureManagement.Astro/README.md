@@ -136,7 +136,7 @@ React, Vue, and Svelte islands:
 | 5.16.6 | 20.19.6 | 9.4.6 | 4.4.2 / 5.1.4 / 7.2.5 |
 | 5.18.2 | 22.23.2 | 9.5.5 | 4.4.2 / 5.1.4 / 7.2.5 |
 | 6.4.8 | 22.23.2 | 10.1.4 | 5.0.7 / 6.0.1 / 8.1.2 |
-| 7.3.2 | 24.18.0 | 11.1.5 | 6.0.5 / 7.0.2 / 9.0.1 |
+| 7.4.14 | 24.18.0 | 11.1.15 | 6.0.6 / 7.1.6 / 9.1.6 |
 
 The React wrapper accepts `@nanostores/react` 1 and 2. Use version 1 for
 Node 20 hosts; version 2 requires a compatible Node 22 or newer runtime.
