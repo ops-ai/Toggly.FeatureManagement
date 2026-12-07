@@ -1276,8 +1276,6 @@ class TogglyService(
     }
 
     private fun startWebSocket() = whileActive {
-        // Labeled return exits the whileActive lambda only (Kotlin 2.5 forbids
-        // unqualified return from an expression-bodied function).
         if (!config.enableLiveUpdates || config.appKey == null) return@whileActive
 
         stopWebSocket()
