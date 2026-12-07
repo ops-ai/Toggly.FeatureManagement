@@ -46,7 +46,7 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 
 # Metrics (local Prometheus exporters — distinct from Toggly gRPC telemetry)
-metrics = "0.24"
+metrics = "0.25"
 prometheus = "0.14"
 
 # Optional Toggly usage/metrics gRPC export (`telemetry` feature)
