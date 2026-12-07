@@ -7,7 +7,7 @@ Design: `Toggly.wiki/Home/Engineering/Plans/2026-09-28-Dual-Major-Host-Support-D
 
 | SDK | Declared | Proven CI majors | Newest stable | Gap / action |
 | --- | --- | --- | --- | --- |
-| Next (`@ops-ai/nextjs-toggly-*`) | `next >=14` | 14.2.35, 15.5.28, 16.4.3 (webpack+turbopack) | 16.4.3 | Maintain; Next 14 EOL upstream but retained while Node 22+ host still proves |
+| Next (`@ops-ai/nextjs-toggly-*`) | `next >=14` | 14.2.35, 15.5.29, 16.5.0 (webpack+turbopack) | 16.5.0 | Maintain; Next 14 EOL upstream but retained while Node 22+ host still proves |
 | Nuxt | `^3 \|\| ^4` | 3.21.11 + 4.6.3 (Node 22/24/26) | 4.6.3 | Maintain |
 | Astro | `^5 \|\| ^6 \|\| ^7` | 5 / 6 / 7 × Node 22/24/26 (OPS-1179) | 7.4.x | Maintain |
 | NestJS | `^10 \|\| ^11 \|\| ^12` | release matrix Nest 10.4.22 / 11.2.8 / 12.3.2 × Node 22.12.0 / 24 / 26 | 12.3.x | Maintain |
