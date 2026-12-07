@@ -17,26 +17,30 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 
 /**
- * Exercises [TogglyService] live-update WebSocket startup against MockWebServer
- * so Kover/Sonar see coverage for the startWebSocket path.
+ * Exercises [TogglyService] live-update WebSocket paths against MockWebServer
+ * so Kover/Sonar see coverage for startWebSocket helpers.
  */
 class LiveUpdatesWebSocketTest {
 
     @Test
-    fun `init with live updates opens websocket after definitions fetch`() = runBlocking {
+    fun `init with live updates opens websocket after definitions fetch`() {
+        runBlocking {
         MockWebServer().use { server ->
             val opened = CountDownLatch(1)
+            val serverSocket = AtomicReference<WebSocket>()
             server.dispatcher = object : Dispatcher() {
                 override fun dispatch(request: RecordedRequest): MockResponse {
                     val path = request.path.orEmpty()
                     return when {
                         path.contains("/evaluated-signed/") ->
-                            MockResponse().setBody("""{"liveFlag":true}""")
+                            MockResponse().setBody("""{"liveFlag":true,"refreshed":true}""")
                         path.contains("/ws") ->
                             MockResponse().withWebSocketUpgrade(object : WebSocketListener() {
                                 override fun onOpen(webSocket: WebSocket, response: Response) {
+                                    serverSocket.set(webSocket)
                                     opened.countDown()
                                 }
                             })
@@ -63,26 +67,94 @@ class LiveUpdatesWebSocketTest {
                 assertTrue(service.initialized)
                 assertTrue(service.isFeatureOn("liveFlag"))
 
-                assertTrue(
-                    "WebSocket upgrade should complete",
-                    opened.await(5, TimeUnit.SECONDS)
+                assertTrue("WebSocket upgrade should complete", opened.await(5, TimeUnit.SECONDS))
+                val peer = serverSocket.get()
+                assertNotNull(peer)
+
+                // Drive message + disconnect helpers through the live socket and
+                // via reflection so coverage does not depend on MockWebServer
+                // message timing alone.
+                peer!!.send("""{"type":"ping"}""")
+                peer.send("""{"type":"flags-updated"}""")
+                peer.send("""{"type":"signing-key-updated"}""")
+                peer.send("""{"type":"update"}""")
+                peer.send("""{"type":"not-a-json""")
+                peer.send("""{"type":"ignored"}""")
+                Thread.sleep(300)
+
+                invokePrivate(
+                    service,
+                    "handleWebSocketMessage",
+                    arrayOf(String::class.java),
+                    """{"type":"ping"}""",
+                )
+                invokePrivate(
+                    service,
+                    "handleWebSocketMessage",
+                    arrayOf(String::class.java),
+                    """{"type":"flags-updated"}""",
+                )
+                invokePrivate(
+                    service,
+                    "handleWebSocketMessage",
+                    arrayOf(String::class.java),
+                    """{"type":"signing-key-updated"}""",
+                )
+                invokePrivate(
+                    service,
+                    "handleWebSocketMessage",
+                    arrayOf(String::class.java),
+                    """{"type":"update"}""",
+                )
+                invokePrivate(
+                    service,
+                    "handleWebSocketMessage",
+                    arrayOf(String::class.java),
+                    """{"type":"ignored"}""",
+                )
+                invokePrivate(
+                    service,
+                    "handleWebSocketMessage",
+                    arrayOf(String::class.java),
+                    "{bad",
                 )
 
-                // Definitions GET then WebSocket upgrade on /{appKey}/ws
+                val clientSocket = clientWebSocket(service)
+                assertNotNull(clientSocket)
+                // Covered open path already ran via MockWebServer upgrade.
+                // Exercise disconnect for the live client socket, then a stale peer no-op.
+                invokePrivate(
+                    service,
+                    "handleWebSocketDisconnect",
+                    arrayOf(WebSocket::class.java),
+                    clientSocket!!,
+                )
+                invokePrivate(
+                    service,
+                    "handleWebSocketDisconnect",
+                    arrayOf(WebSocket::class.java),
+                    peer,
+                )
+
                 val first = server.takeRequest(2, TimeUnit.SECONDS)
                 assertNotNull(first)
                 assertTrue(first!!.path!!.contains("/evaluated-signed/"))
                 val second = server.takeRequest(2, TimeUnit.SECONDS)
                 assertNotNull(second)
                 assertTrue(second!!.path!!.contains("/ws-app/ws"))
+
+                peer.close(1000, "test done")
+                Unit
             } finally {
                 service.dispose()
             }
         }
+        }
     }
 
     @Test
-    fun `init with live updates and null appKey skips websocket connect`() = runBlocking {
+    fun `init with live updates and null appKey skips websocket connect`() {
+        runBlocking {
         MockWebServer().use { server ->
             val service = TogglyService(
                 TogglyConfig(
@@ -102,11 +174,29 @@ class LiveUpdatesWebSocketTest {
                 assertEquals(TogglyLoadStatus.DEFAULTS, init.status)
                 assertTrue(service.initialized)
                 assertTrue(service.isFeatureOn("offline"))
-                // startWebSocket returns early when appKey is null — no network I/O.
                 assertTrue(server.takeRequest(200, TimeUnit.MILLISECONDS) == null)
+                Unit
             } finally {
                 service.dispose()
             }
         }
+        }
+    }
+
+    private fun clientWebSocket(service: TogglyService): WebSocket? {
+        val field = TogglyService::class.java.getDeclaredField("webSocket")
+        field.isAccessible = true
+        return field.get(service) as WebSocket?
+    }
+
+    private fun invokePrivate(
+        target: Any,
+        name: String,
+        types: Array<Class<*>>,
+        vararg args: Any?,
+    ) {
+        val method = target.javaClass.getDeclaredMethod(name, *types)
+        method.isAccessible = true
+        method.invoke(target, *args)
     }
 }

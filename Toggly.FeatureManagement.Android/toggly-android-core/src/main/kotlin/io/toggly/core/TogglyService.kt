@@ -1281,67 +1281,72 @@ class TogglyService(
         if (!config.enableLiveUpdates || config.appKey == null) return@whileActive
 
         stopWebSocket()
+        val request = Request.Builder().url(buildWebSocketUrl()).build()
+        webSocket = httpClient.newWebSocket(request, webSocketListener())
+    }
 
-        val wsUrl = SdkIdentity.appendSdkQueryParams(
+    private fun buildWebSocketUrl(): String =
+        SdkIdentity.appendSdkQueryParams(
             config.baseUri
                 .replace("https://", "wss://")
                 .replace("http://", "ws://") + "/${config.appKey}/ws",
             eTag
         )
 
-        val request = Request.Builder()
-            .url(wsUrl)
-            .build()
-
-        val listener = object : WebSocketListener() {
-            override fun onOpen(webSocket: WebSocket, response: Response) {
-                synchronized(lifecycleLock) {
-                    if (retired || this@TogglyService.webSocket !== webSocket) { webSocket.cancel(); return }
-                    wsConnected = true
-                    lastFallbackRefresh = System.currentTimeMillis()
-                }
-            }
-
-            override fun onMessage(webSocket: WebSocket, text: String) {
-                try {
-                    val json = JSONObject(text)
-                    val type = json.optString("type", "")
-
-                    if (type == "ping") return
-
-                    if (type == "signing-key-updated" || type == "flags-updated" || type == "update") {
-                        ownerScope.launch {
-                            if (type == "signing-key-updated") {
-                                storage.delete(TogglyStorageKeys.JWKS)
-                            }
-                            refresh()
-                        }
-                    }
-                } catch (e: Exception) {
-                    // Ignore malformed messages
-                }
-            }
-
-            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
-                synchronized(lifecycleLock) {
-                    if (retired || this@TogglyService.webSocket !== webSocket) return
-                    wsConnected = false
-                    this@TogglyService.webSocket = null
-                    scheduleReconnect()
-                }
-            }
-
-            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-                synchronized(lifecycleLock) {
-                    if (retired || this@TogglyService.webSocket !== webSocket) return
-                    wsConnected = false
-                    this@TogglyService.webSocket = null
-                    scheduleReconnect()
-                }
-            }
+    private fun webSocketListener(): WebSocketListener = object : WebSocketListener() {
+        override fun onOpen(webSocket: WebSocket, response: Response) {
+            handleWebSocketOpen(webSocket)
         }
 
-        webSocket = httpClient.newWebSocket(request, listener)
+        override fun onMessage(webSocket: WebSocket, text: String) {
+            handleWebSocketMessage(text)
+        }
+
+        override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+            handleWebSocketDisconnect(webSocket)
+        }
+
+        override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+            handleWebSocketDisconnect(webSocket)
+        }
+    }
+
+    private fun handleWebSocketOpen(webSocket: WebSocket) {
+        synchronized(lifecycleLock) {
+            if (retired || this.webSocket !== webSocket) {
+                webSocket.cancel()
+                return
+            }
+            wsConnected = true
+            lastFallbackRefresh = System.currentTimeMillis()
+        }
+    }
+
+    private fun handleWebSocketMessage(text: String) {
+        try {
+            val json = JSONObject(text)
+            val type = json.optString("type", "")
+            if (type == "ping") return
+            if (type == "signing-key-updated" || type == "flags-updated" || type == "update") {
+                ownerScope.launch {
+                    if (type == "signing-key-updated") {
+                        storage.delete(TogglyStorageKeys.JWKS)
+                    }
+                    refresh()
+                }
+            }
+        } catch (_: Exception) {
+            // Ignore malformed messages
+        }
+    }
+
+    private fun handleWebSocketDisconnect(webSocket: WebSocket) {
+        synchronized(lifecycleLock) {
+            if (retired || this.webSocket !== webSocket) return
+            wsConnected = false
+            this.webSocket = null
+            scheduleReconnect()
+        }
     }
 
     private fun stopWebSocket() {
