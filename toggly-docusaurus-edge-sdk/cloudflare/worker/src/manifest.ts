@@ -44,7 +44,10 @@ async function fetchManifest(env: Env): Promise<PageFeatureMapping> {
     const manifest: PageFeatureMapping = await response.json();
     return manifest;
   } catch (error) {
-    throw new Error(`Failed to parse manifest JSON: ${error instanceof Error ? error.message : String(error)}`);
+    throw new Error(
+      `Failed to parse manifest JSON: ${error instanceof Error ? error.message : String(error)}`,
+      { cause: error },
+    );
   }
 }
 

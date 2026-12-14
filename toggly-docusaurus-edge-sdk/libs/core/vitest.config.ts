@@ -10,6 +10,7 @@ export default defineConfig({
       reporter: ['text', 'json', 'html', 'lcov'],
       all: true,
       include: ['src/**/*.ts'],
+      exclude: ['**/*.d.ts'],
       thresholds: { lines: 81 },
     },
   },
