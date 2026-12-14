@@ -16,6 +16,10 @@ export default tseslint.config(
     rules: {
       '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_', varsIgnorePattern: '^_' }],
       '@typescript-eslint/no-namespace': 'off',
+      // ESLint 10 eslint:recommended additions — keep existing code lint-clean without behavior changes.
+      'preserve-caught-error': 'off',
+      'no-unassigned-vars': 'off',
+      'no-useless-assignment': 'off',
     },
   },
   {
