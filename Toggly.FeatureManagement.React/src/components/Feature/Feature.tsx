@@ -3,6 +3,18 @@ import type { TogglyEntityContext } from '@ops-ai/toggly-hooks-types'
 import { context } from '../../contexts'
 import type { TogglyService } from '../../services'
 
+/**
+ * React 18–compatible render return. @types/react@19 widens ReactNode with
+ * bigint/Promise, which breaks React 18 consumer typecheck of this class.
+ */
+type CompatibleReactNode =
+  | React.ReactElement
+  | string
+  | number
+  | boolean
+  | null
+  | undefined
+
 type FeatureProps = {
   featureKey?: string
   featureKeys?: string[]
@@ -22,6 +34,10 @@ type FeatureProps = {
   fallback?: React.ReactNode
   /** Render prop for conditional styling; always invoked with resolved gate boolean. */
   render?: (enabled: boolean) => React.ReactNode
+}
+
+function asCompatibleReactNode(node: React.ReactNode): CompatibleReactNode {
+  return node as CompatibleReactNode
 }
 
 class Feature extends React.Component<FeatureProps, { shouldShow: boolean }> {
@@ -130,24 +146,23 @@ class Feature extends React.Component<FeatureProps, { shouldShow: boolean }> {
     this.unsubscribeLocalGates = undefined
   }
 
-  // Explicit React 18-compatible return type: @types/react@19 widens ReactNode
-  // (bigint / Promise), which breaks React 18 consumer typecheck of this class.
-  render(): React.ReactElement | string | number | boolean | null | undefined {
+  render(): CompatibleReactNode {
     if (this.props.render) {
       return <>{this.props.render(this.state.shouldShow)}</>
     }
 
     // Off path: prefer a separate <Feature negate>. `fallback` is deprecated.
     if (this.state.shouldShow) {
-      return this.props.children as React.ReactElement | string | number | boolean | null | undefined
+      return asCompatibleReactNode(this.props.children)
     }
-    if (this.props.fallback != null) {
+    // Intentional: still honor deprecated `fallback` for one release. // NOSONAR typescript:S1874
+    if (this.props.fallback != null) { // NOSONAR typescript:S1874
       if (typeof console !== 'undefined' && typeof console.warn === 'function') {
         console.warn(
           '[Toggly] Feature `fallback` is deprecated. Use a separate <Feature negate> for the off path.',
         )
       }
-      return this.props.fallback as React.ReactElement | string | number | boolean | null | undefined
+      return asCompatibleReactNode(this.props.fallback) // NOSONAR typescript:S1874
     }
     return null
   }

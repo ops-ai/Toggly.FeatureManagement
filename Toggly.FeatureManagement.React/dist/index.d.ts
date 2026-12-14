@@ -282,6 +282,11 @@ declare const context: React.Context<TogglyContext>;
 declare const Provider: React.Provider<TogglyContext>;
 declare const Consumer: React.Consumer<TogglyContext>;
 
+/**
+ * React 18–compatible render return. @types/react@19 widens ReactNode with
+ * bigint/Promise, which breaks React 18 consumer typecheck of this class.
+ */
+type CompatibleReactNode = React__default.ReactElement | string | number | boolean | null | undefined;
 type FeatureProps = {
     featureKey?: string;
     featureKeys?: string[];
@@ -320,7 +325,7 @@ declare class Feature extends React__default.Component<FeatureProps, {
     componentDidMount(): void;
     componentDidUpdate(prevProps: FeatureProps): void;
     componentWillUnmount(): void;
-    render(): React__default.ReactElement | string | number | boolean | null | undefined;
+    render(): CompatibleReactNode;
 }
 
 declare function createTogglyProvider(config: TogglyOptions): Promise<({ children }: {

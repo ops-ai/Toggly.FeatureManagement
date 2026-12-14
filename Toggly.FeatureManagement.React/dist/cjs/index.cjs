@@ -2468,6 +2468,9 @@ var Toggly = /** @class */ (function () {
     return Toggly;
 }());
 
+function asCompatibleReactNode(node) {
+    return node;
+}
 var Feature = /** @class */ (function (_super) {
     __extends(Feature, _super);
     function Feature(props) {
@@ -2558,21 +2561,20 @@ var Feature = /** @class */ (function (_super) {
         this.unsubscribeRefresh = undefined;
         this.unsubscribeLocalGates = undefined;
     };
-    // Explicit React 18-compatible return type: @types/react@19 widens ReactNode
-    // (bigint / Promise), which breaks React 18 consumer typecheck of this class.
     Feature.prototype.render = function () {
         if (this.props.render) {
             return jsxRuntime.jsx(jsxRuntime.Fragment, { children: this.props.render(this.state.shouldShow) });
         }
         // Off path: prefer a separate <Feature negate>. `fallback` is deprecated.
         if (this.state.shouldShow) {
-            return this.props.children;
+            return asCompatibleReactNode(this.props.children);
         }
-        if (this.props.fallback != null) {
+        // Intentional: still honor deprecated `fallback` for one release. // NOSONAR typescript:S1874
+        if (this.props.fallback != null) { // NOSONAR typescript:S1874
             if (typeof console !== 'undefined' && typeof console.warn === 'function') {
                 console.warn('[Toggly] Feature `fallback` is deprecated. Use a separate <Feature negate> for the off path.');
             }
-            return this.props.fallback;
+            return asCompatibleReactNode(this.props.fallback); // NOSONAR typescript:S1874
         }
         return null;
     };
