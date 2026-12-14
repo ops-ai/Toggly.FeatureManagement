@@ -8,7 +8,7 @@
   },
   {
     "name": "router8-react19",
-    "router": "8.5.3",
+    "router": "8.5.4",
     "react": "19.3.1",
     "vite": "7.3.7",
     "nodeMajor": 24
