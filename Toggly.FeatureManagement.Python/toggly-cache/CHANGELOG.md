@@ -5,6 +5,7 @@
 ### Compatibility
 - Declare Python 3.15 support and add it to the cache CI matrix. Declared
   floor remains Python 3.8+ with optional `redis>=4` / `pymemcache>=4`.
+  Packed-host current row validates redis-py 8.2.x.
 
 ## 0.1.2 - 2026-09-12
 

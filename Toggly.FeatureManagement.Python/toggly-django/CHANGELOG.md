@@ -4,7 +4,7 @@
 
 ### Compatibility
 - Keep Django `>=4.2` floor. CI includes the Python 3.8/3.9 + Django 4.2
-  floor jobs and proves Django 5.2.19 (LTS), 6.0.10, and 6.1.3 on every
+  floor jobs and proves Django 5.2.20 (LTS), 6.0.11, and 6.1.4 on every
   Python each upstream release declares (through 3.14). Python 3.15 is not
   claimed until Django declares support.
 
