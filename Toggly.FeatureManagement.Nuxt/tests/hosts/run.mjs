@@ -14,14 +14,14 @@ import { verifyRuntimePolicy } from './runtime-policy.test.mjs'
 import { ensureTogglySegmentsDist } from '../../../.github/scripts/ensure-toggly-segments-dist.mjs'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
-const version = process.argv[2] || '4.7.0'
+const version = process.argv[2] || '4.7.1'
 const lockMode = process.argv[3] || 'fresh'
 const lockOnly = process.argv.includes('--lock-only')
 assert(['fresh', 'record', 'locked'].includes(lockMode), 'use fresh, record, or locked mode')
 const retainedNode18 = version === '3.16.2'
 assert(!retainedNode18 || lockMode === 'locked' || (lockMode === 'record' && lockOnly), 'Nuxt 3.16.2 is the frozen Node 18 compatibility profile; use locked mode')
 const lockDir = join(root, 'tests/hosts/locks', version)
-/** Nuxt 4.7.0 declares vue@^3.5.46; keep prior proven hosts on 3.5.44. */
+/** Nuxt 4.7.x declares vue@^3.5.46; keep prior proven hosts on 3.5.44. */
 function vuePinFor(nuxtVersion) {
   const [major, minor] = nuxtVersion.split('.').map(Number)
   if (major >= 4 && minor >= 7) return '3.5.46'
