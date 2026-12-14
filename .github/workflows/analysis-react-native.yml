@@ -400,7 +400,7 @@ jobs:
             echo ""
             echo "### Runtime matrix"
             echo "- Node: 22.x, 24.x, 26.x"
-            echo "- Packed native hosts: React Native 0.70.15 (peer floor), 0.88.1 (latest)"
+            echo "- Packed native hosts: React Native 0.70.15 (peer floor), 0.89.0 (latest)"
             echo ""
             echo "SonarCloud: https://sonarcloud.io/project/overview?id=toggly-sdks-react-native"
           } >> "$GITHUB_STEP_SUMMARY"
