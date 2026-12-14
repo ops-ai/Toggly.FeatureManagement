@@ -5,7 +5,7 @@ the wheels supplied by its caller, and verifies that imports resolve from
 `site-packages` rather than the source tree.
 
 The retained rows exercise core and Django with their matching Python runtime.
-The current Python 3.14 / Django 6.1.4 row also runs Flask 3.1, FastAPI 0.165.x,
+The current Python 3.14 / Django 6.1.4 row also runs Flask 3.1, FastAPI 0.168.x,
 Redis-py 8.2, and the optional WebSocket and gRPC imports. Redis uses the
 workflow service through `TOGGLY_REDIS_URL`; it never needs an application key.
 
