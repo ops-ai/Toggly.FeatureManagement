@@ -130,14 +130,16 @@ class Feature extends React.Component<FeatureProps, { shouldShow: boolean }> {
     this.unsubscribeLocalGates = undefined
   }
 
-  render() {
+  // Explicit React 18-compatible return type: @types/react@19 widens ReactNode
+  // (bigint / Promise), which breaks React 18 consumer typecheck of this class.
+  render(): React.ReactElement | string | number | boolean | null | undefined {
     if (this.props.render) {
       return <>{this.props.render(this.state.shouldShow)}</>
     }
 
     // Off path: prefer a separate <Feature negate>. `fallback` is deprecated.
     if (this.state.shouldShow) {
-      return this.props.children
+      return this.props.children as React.ReactElement | string | number | boolean | null | undefined
     }
     if (this.props.fallback != null) {
       if (typeof console !== 'undefined' && typeof console.warn === 'function') {
@@ -145,7 +147,7 @@ class Feature extends React.Component<FeatureProps, { shouldShow: boolean }> {
           '[Toggly] Feature `fallback` is deprecated. Use a separate <Feature negate> for the off path.',
         )
       }
-      return this.props.fallback
+      return this.props.fallback as React.ReactElement | string | number | boolean | null | undefined
     }
     return null
   }
