@@ -212,14 +212,15 @@ const packedSegments = packSegments()
 const hostDirectory = mkdtempSync(join(tmpdir(), 'toggly-hono-host-'))
 try {
   verifyPackedFile(packed.tarball)
-  // Peer is ^4: prove oldest published 4.0.0 and latest stable 4.x.
+  // Peer is ^4 || ^5: prove oldest published 4.0.0, latest-4, and latest 5.x.
   // Hono 4.0.0: Context types error under TypeScript 5.9 (Duplicate
   // identifier 'render'), and @hono/node-server 2.x needs hono/ws from
-  // 4.7+, so pair 4.0.0 with node-server 1.14 + skipLibCheck. Latest
-  // keeps a strict declaration check with current node-server.
+  // 4.7+, so pair 4.0.0 with node-server 1.14 + skipLibCheck. Latest 4
+  // and 5 keep a strict declaration check with current node-server.
   for (const host of [
     { hono: '4.0.0', nodeServer: '1.14.0', skipLibCheck: true },
-    { hono: '4.13.21', nodeServer: '2.1.11', skipLibCheck: false },
+    { hono: '4.13.27', nodeServer: '2.1.12', skipLibCheck: false },
+    { hono: '5.0.3', nodeServer: '2.1.12', skipLibCheck: false },
   ]) {
     writeHostFixture(hostDirectory, { skipLibCheck: host.skipLibCheck })
     run('npm', [
