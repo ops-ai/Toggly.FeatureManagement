@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -50,9 +50,9 @@ function writeHostFixture(directory, { skipLibCheck = false } = {}) {
       skipLibCheck,
       noEmit: true,
     },
-    include: ['types.ts'],
+    include: ['types.ts', 'types.cts'],
   }, null, 2))
-  writeFileSync(join(directory, 'types.ts'), `
+  const consumer = `
 import { Hono } from 'hono'
 import { featureGate, togglyMiddleware, type TogglyHonoConfig } from '@ops-ai/toggly-hono'
 
@@ -63,7 +63,9 @@ app.get('/gated', featureGate({ featureKey: 'feature-a' }), async (context) => {
   const enabled: boolean = await context.get('toggly').isFeatureOn('feature-a')
   return context.json({ enabled, identity: context.get('toggly').context.identity })
 })
-`)
+`
+  writeFileSync(join(directory, 'types.ts'), consumer)
+  writeFileSync(join(directory, 'types.cts'), consumer)
   writeFileSync(join(directory, 'require.cjs'), `
 const assert = require('node:assert/strict')
 const adapter = require('@ops-ai/toggly-hono')
@@ -172,10 +174,12 @@ try {
 
 function verifyPackedFile(tarball) {
   const contents = run('tar', ['-tzf', tarball])
-  for (const expected of ['package/dist/index.js', 'package/dist/index.cjs', 'package/dist/index.d.ts', 'package/README.md']) {
-    assert.ok(contents.includes(expected), `packed adapter contains ${expected}`)
+  const files = ['dist/index.js', 'dist/index.cjs', 'dist/index.d.ts', 'dist/index.d.cts', 'README.md', 'CHANGELOG.md']
+  for (const expected of files) {
+    assert.ok(contents.split('\n').includes(`package/${expected}`), `packed adapter contains ${expected}`)
   }
   const manifest = JSON.parse(run('tar', ['-xOf', tarball, 'package/package.json']))
+  assert.equal(manifest.peerDependencies.hono, '^4.0.0 || ^5.0.0')
   assert.equal(manifest.dependencies['@ops-ai/toggly-node-core'], '^0.15.0')
 }
 
@@ -212,19 +216,20 @@ const packedSegments = packSegments()
 const hostDirectory = mkdtempSync(join(tmpdir(), 'toggly-hono-host-'))
 try {
   verifyPackedFile(packed.tarball)
-  // Peer is ^4 || ^5: prove oldest published 4.0.0, latest-4, and latest 5.x.
+  // Exercise the floor and latest release of each supported Hono major.
   // Hono 4.0.0: Context types error under TypeScript 5.9 (Duplicate
   // identifier 'render'), and @hono/node-server 2.x needs hono/ws from
   // 4.7+, so pair 4.0.0 with node-server 1.14 + skipLibCheck. Latest 4
   // and 5 keep a strict declaration check with current node-server.
   for (const host of [
     { hono: '4.0.0', nodeServer: '1.14.0', skipLibCheck: true },
-    { hono: '4.13.27', nodeServer: '2.1.12', skipLibCheck: false },
-    { hono: '5.0.3', nodeServer: '2.1.12', skipLibCheck: false },
+    { hono: '4.13.27', nodeServer: '2.1.13', skipLibCheck: false },
+    { hono: '5.0.0', nodeServer: '2.1.13', skipLibCheck: false },
+    { hono: '5.0.3', nodeServer: '2.1.13', skipLibCheck: false },
   ]) {
     writeHostFixture(hostDirectory, { skipLibCheck: host.skipLibCheck })
     run('npm', [
-      'install', '--no-package-lock',
+      'install', '--no-package-lock', '--strict-peer-deps',
       `hono@${host.hono}`,
       `@hono/node-server@${host.nodeServer}`,
       '@types/node@22.20.5',
@@ -237,6 +242,8 @@ try {
       cwd: hostDirectory,
       env: { npm_config_cache: join(hostDirectory, '.npm-cache') },
     })
+    const installed = JSON.parse(readFileSync(join(hostDirectory, 'node_modules', 'hono', 'package.json'), 'utf8'))
+    assert.equal(installed.version, host.hono)
     run(join(hostDirectory, 'node_modules', '.bin', 'tsc'), ['--noEmit'], { cwd: hostDirectory })
     run(process.execPath, ['require.cjs'], { cwd: hostDirectory })
     const output = run(process.execPath, ['host.mjs'], {

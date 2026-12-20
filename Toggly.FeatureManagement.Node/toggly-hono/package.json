@@ -1,6 +1,6 @@
 {
   "name": "@ops-ai/toggly-hono",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Toggly feature flags Hono middleware",
   "main": "./dist/index.cjs",
   "module": "./dist/index.js",
@@ -21,6 +21,7 @@
   "files": [
     "dist",
     "README.md",
+    "CHANGELOG.md",
     "LICENSE"
   ],
   "scripts": {
