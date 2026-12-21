@@ -63,7 +63,7 @@ Official Java SDK for [Toggly](https://toggly.io) feature flags and experimentat
     <version>2.5.0</version>
 </dependency>
 
-<!-- Spring Boot 4.x (use instead of toggly-spring-boot-starter on Boot 4.1+) -->
+<!-- Spring Boot 4.x (use instead of toggly-spring-boot-starter on Boot 4.2+) -->
 <dependency>
     <groupId>io.toggly</groupId>
     <artifactId>toggly-spring-boot4-starter</artifactId>
@@ -370,8 +370,8 @@ When using Spring Boot Actuator:
 ## Requirements
 
 - Java 17+ (CI also tests JDK 21 and 25)
-- Spring Boot 3.5.x via `toggly-spring-boot-starter`, or Boot 4.1.x via `toggly-spring-boot4-starter`
-- Spring Framework 6.2+ or 7.0.x for MVC/WebFlux (`provided` scope; CI proves both)
+- Spring Boot 3.5.x via `toggly-spring-boot-starter`, or Boot 4.2.x via `toggly-spring-boot4-starter`
+- Spring Framework 6.2+ or 7.0+/7.1.x for MVC/WebFlux (`provided` scope; CI proves 6.2, 7.0, and 7.1)
 
 ## Documentation
 
