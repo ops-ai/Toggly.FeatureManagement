@@ -138,17 +138,23 @@ class WebSocketLiveUpdatesTest {
     fun `websocket close schedules reconnect path without crashing`() = runBlocking {
         MockWebServer().use { server ->
             val capture = WebSocketCapture()
+            val reconnected = WebSocketCapture()
             server.enqueue(MockResponse().setBody("{\"flag\":true}"))
             server.enqueue(capture.upgrade)
-            server.enqueue(idleWebSocketUpgrade())
+            server.enqueue(reconnected.upgrade)
 
             val service = liveService(server)
             try {
                 service.init()
                 assertNotNull(server.takeRequest(2, TimeUnit.SECONDS))
                 assertNotNull(server.takeRequest(2, TimeUnit.SECONDS))
-                capture.awaitOpen().close(1000, "server done")
-                delay(300)
+                capture.awaitOpen()
+                val client = requireNotNull(clientWebSocket(service))
+                // Drive onClosed + scheduleReconnect without depending on MockWebServer shutdown.
+                webSocketListener(service).onClosed(client, 1000, "client done")
+                assertNotNull(server.takeRequest(8, TimeUnit.SECONDS))
+                reconnected.awaitOpen()
+                Unit
             } finally {
                 service.dispose()
             }
@@ -157,28 +163,59 @@ class WebSocketLiveUpdatesTest {
 
     @Test
     fun `websocket failure clears connection without crashing`() = runBlocking {
-        val server = MockWebServer()
-        server.start()
-        val capture = WebSocketCapture()
-        server.enqueue(MockResponse().setBody("{\"flag\":true}"))
-        server.enqueue(capture.upgrade)
-        server.enqueue(idleWebSocketUpgrade())
+        MockWebServer().use { server ->
+            val capture = WebSocketCapture()
+            server.enqueue(MockResponse().setBody("{\"flag\":true}"))
+            server.enqueue(capture.upgrade)
 
-        val service = liveService(server)
-        try {
-            service.init()
-            assertNotNull(server.takeRequest(2, TimeUnit.SECONDS))
-            assertNotNull(server.takeRequest(2, TimeUnit.SECONDS))
-            capture.awaitOpen()
-            // Abrupt server shutdown surfaces as client onFailure → clearWebSocketAndReconnect.
-            server.shutdown()
-            delay(500)
-        } finally {
-            service.dispose()
+            val service = liveService(server)
             try {
-                server.shutdown()
-            } catch (_: Exception) {
-                // already shut down
+                service.init()
+                assertNotNull(server.takeRequest(2, TimeUnit.SECONDS))
+                assertNotNull(server.takeRequest(2, TimeUnit.SECONDS))
+                capture.awaitOpen()
+                val client = requireNotNull(clientWebSocket(service))
+                webSocketListener(service).onFailure(client, RuntimeException("boom"), null)
+                delay(300)
+            } finally {
+                service.dispose()
+            }
+        }
+    }
+
+    @Test
+    fun `stale websocket onOpen is cancelled`() = runBlocking {
+        MockWebServer().use { server ->
+            val capture = WebSocketCapture()
+            server.enqueue(MockResponse().setBody("{\"flag\":true}"))
+            server.enqueue(capture.upgrade)
+
+            val service = liveService(server)
+            try {
+                service.init()
+                assertNotNull(server.takeRequest(2, TimeUnit.SECONDS))
+                assertNotNull(server.takeRequest(2, TimeUnit.SECONDS))
+                capture.awaitOpen()
+                requireNotNull(clientWebSocket(service))
+                val stale = okhttp3.OkHttpClient().newWebSocket(
+                    okhttp3.Request.Builder().url(server.url("/ignored")).build(),
+                    object : WebSocketListener() {}
+                )
+                try {
+                    webSocketListener(service).onOpen(
+                        stale,
+                        Response.Builder()
+                            .request(okhttp3.Request.Builder().url(server.url("/ignored")).build())
+                            .protocol(okhttp3.Protocol.HTTP_1_1)
+                            .code(101)
+                            .message("Switching Protocols")
+                            .build()
+                    )
+                } finally {
+                    stale.cancel()
+                }
+            } finally {
+                service.dispose()
             }
         }
     }
@@ -213,6 +250,18 @@ class WebSocketLiveUpdatesTest {
             enableLiveUpdates = true,
         )
     )
+
+    private fun clientWebSocket(service: TogglyService): WebSocket? {
+        val field = TogglyService::class.java.getDeclaredField("webSocket")
+        field.isAccessible = true
+        return field.get(service) as WebSocket?
+    }
+
+    private fun webSocketListener(service: TogglyService): WebSocketListener {
+        val method = TogglyService::class.java.getDeclaredMethod("createWebSocketListener")
+        method.isAccessible = true
+        return method.invoke(service) as WebSocketListener
+    }
 
     private fun idleWebSocketUpgrade(): MockResponse =
         MockResponse().withWebSocketUpgrade(object : WebSocketListener() {})
