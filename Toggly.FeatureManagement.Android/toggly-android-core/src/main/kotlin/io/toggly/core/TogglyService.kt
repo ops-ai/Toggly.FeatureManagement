@@ -1287,59 +1287,61 @@ class TogglyService(
             eTag
         )
 
-        val request = Request.Builder()
-            .url(wsUrl)
-            .build()
+        webSocket = httpClient.newWebSocket(
+            Request.Builder().url(wsUrl).build(),
+            createWebSocketListener()
+        )
+    }
 
-        val listener = object : WebSocketListener() {
-            override fun onOpen(webSocket: WebSocket, response: Response) {
-                synchronized(lifecycleLock) {
-                    if (retired || this@TogglyService.webSocket !== webSocket) { webSocket.cancel(); return }
-                    wsConnected = true
-                    lastFallbackRefresh = System.currentTimeMillis()
+    private fun createWebSocketListener(): WebSocketListener = object : WebSocketListener() {
+        override fun onOpen(webSocket: WebSocket, response: Response) {
+            synchronized(lifecycleLock) {
+                if (retired || this@TogglyService.webSocket !== webSocket) {
+                    webSocket.cancel()
+                    return
                 }
-            }
-
-            override fun onMessage(webSocket: WebSocket, text: String) {
-                try {
-                    val json = JSONObject(text)
-                    val type = json.optString("type", "")
-
-                    if (type == "ping") return
-
-                    if (type == "signing-key-updated" || type == "flags-updated" || type == "update") {
-                        ownerScope.launch {
-                            if (type == "signing-key-updated") {
-                                storage.delete(TogglyStorageKeys.JWKS)
-                            }
-                            refresh()
-                        }
-                    }
-                } catch (e: Exception) {
-                    // Ignore malformed messages
-                }
-            }
-
-            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
-                synchronized(lifecycleLock) {
-                    if (retired || this@TogglyService.webSocket !== webSocket) return
-                    wsConnected = false
-                    this@TogglyService.webSocket = null
-                    scheduleReconnect()
-                }
-            }
-
-            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-                synchronized(lifecycleLock) {
-                    if (retired || this@TogglyService.webSocket !== webSocket) return
-                    wsConnected = false
-                    this@TogglyService.webSocket = null
-                    scheduleReconnect()
-                }
+                wsConnected = true
+                lastFallbackRefresh = System.currentTimeMillis()
             }
         }
 
-        webSocket = httpClient.newWebSocket(request, listener)
+        override fun onMessage(webSocket: WebSocket, text: String) {
+            handleWebSocketMessage(text)
+        }
+
+        override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+            clearWebSocketAndReconnect(webSocket)
+        }
+
+        override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+            clearWebSocketAndReconnect(webSocket)
+        }
+    }
+
+    private fun handleWebSocketMessage(text: String) {
+        try {
+            val type = JSONObject(text).optString("type", "")
+            if (type == "ping") return
+            if (type != "signing-key-updated" && type != "flags-updated" && type != "update") return
+
+            ownerScope.launch {
+                if (type == "signing-key-updated") {
+                    storage.delete(TogglyStorageKeys.JWKS)
+                }
+                refresh()
+            }
+        } catch (_: Exception) {
+            // Ignore malformed messages
+        }
+    }
+
+    private fun clearWebSocketAndReconnect(webSocket: WebSocket) {
+        synchronized(lifecycleLock) {
+            if (retired || this.webSocket !== webSocket) return
+            wsConnected = false
+            this.webSocket = null
+            scheduleReconnect()
+        }
     }
 
     private fun stopWebSocket() {
