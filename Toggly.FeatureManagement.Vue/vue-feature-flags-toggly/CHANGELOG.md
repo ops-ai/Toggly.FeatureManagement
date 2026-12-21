@@ -3,7 +3,7 @@
 ### Changed
 - Declare `vue` `^3.2.45` as a peer dependency (and keep it as a pinned
   `3.2.45` devDependency for builds) so consumers do not get a second Vue copy.
-- Prove packed hosts on Vue **3.2.45** (declared floor) and **3.5.47** (current
+- Prove packed hosts on Vue **3.2.45** (declared floor) and **3.5.48** (current
   latest) across Node **22 / 24 / 26**; require Node.js `>=22`.
 - Bump `@ops-ai/toggly-hooks-types` to `^1.5.0` so evaluated `{ enabled, valueType,
   value }` envelopes resolve correctly for typed flag getters without relying on
