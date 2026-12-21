@@ -5,7 +5,7 @@
 ### Changed
 
 - Widen `@ops-ai/toggly-node-core` dependency to `^0.11.0 || ^0.12.0 || ^0.13.0 || ^0.14.0 || ^0.15.0` so apps can resolve published 0.14.x / 0.15.x without npm overrides.
-- Bump packed host fixtures: SvelteKit 3 host `@sveltejs/kit` `3.4.0` → `3.5.0`; both hosts `svelte` `5.59.1` → `5.60.2` (Kit 2 host remains at latest `2.70.4`).
+- Bump packed host fixtures: SvelteKit 3 host `@sveltejs/kit` `3.4.0` → `3.5.3`; both hosts `svelte` `5.59.1` → `5.63.0` (Kit 2 host remains at latest `2.70.4`).
 
 ## 0.5.4 — 2026-10-23
 
