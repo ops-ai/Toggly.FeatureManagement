@@ -1296,10 +1296,13 @@ class TogglyService(
     private fun createWebSocketListener(): WebSocketListener = object : WebSocketListener() {
         override fun onOpen(webSocket: WebSocket, response: Response) {
             synchronized(lifecycleLock) {
-                if (retired || this@TogglyService.webSocket !== webSocket) {
+                // newWebSocket may invoke onOpen before the field assignment completes.
+                val current = this@TogglyService.webSocket
+                if (retired || (current != null && current !== webSocket)) {
                     webSocket.cancel()
                     return
                 }
+                this@TogglyService.webSocket = webSocket
                 wsConnected = true
                 lastFallbackRefresh = System.currentTimeMillis()
             }
