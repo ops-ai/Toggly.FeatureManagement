@@ -73,6 +73,8 @@ class DistributionTests(unittest.TestCase):
         self.assertIn("arm64-apple-ios${{ matrix.consumer_ios }}-simulator", analysis)
         self.assertRegex(analysis, r"consumer_ios: '14\.0'")
         self.assertRegex(analysis, r"xcode: '27\.1'[\s\S]*consumer_ios: '15\.0'")
+        self.assertRegex(analysis, r"xcode: '27\.2'[\s\S]*consumer_ios: '15\.0'")
+        self.assertRegex(analysis, r"xcode: '27\.3'[\s\S]*consumer_ios: '15\.0'")
 
     def test_consumer_ios_major_follows_triple_without_raising_sdk_floor(self):
         self.assertEqual(distribution.consumer_ios_major(None), 14)
