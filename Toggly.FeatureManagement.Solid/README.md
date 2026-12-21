@@ -4,11 +4,46 @@
 
 ## Installation
 
+Choose the entry point for the Solid version in your application. Both require Node 22.12+ for tooling.
+
+### Solid 2
+
 ```sh
-npm install @ops-ai/solid-feature-flags-toggly solid-js
+npm install @ops-ai/solid-feature-flags-toggly solid-js@2 @solidjs/web@2
 ```
 
-Requires SolidJS 1.9+ and Node 22.12+ for tooling. Configure Vite with `vite-plugin-solid`; the package exports preserved JSX through the `solid` condition, so the consumer compiles it with the same Solid runtime. Browsers need Fetch, AbortController and WebCrypto for signed definitions. For Node-hosted SSR, use the [SolidStart integration](https://docs.toggly.io/sdks/javascript/solidstart) with its separate Node-only server entrypoint, signed public snapshots and reactive hydration.
+```tsx
+import { Feature, TogglyProvider, useToggly } from '@ops-ai/solid-feature-flags-toggly/solid2';
+
+function Dashboard() {
+  const toggly = useToggly();
+  return (
+    <Feature feature="dashboard" loading="Loading…">
+      {toggly.flags().dashboard && 'Dashboard'}
+    </Feature>
+  );
+}
+
+export default function App() {
+  return (
+    <TogglyProvider config={{ flagDefaults: { dashboard: true } }}>
+      <Dashboard />
+    </TogglyProvider>
+  );
+}
+```
+
+Configure your Solid 2 web app with `@solidjs/vite-plugin` and set TypeScript's `jsxImportSource` to `@solidjs/web`. Import all browser helpers from `/solid2` to share a single context. Use the same `/server` entry point in Node handlers.
+
+The provider seeds flags from the accepted snapshot or defaults during rendering. Browser refresh starts after Solid settles. Read `flags()`, `loading()` and `error()` in reactive expressions. The Solid 1 `resource()` and Suspense example below is specific to Solid 1. To request a manual refresh in Solid 2, await `toggly.client.refresh()`.
+
+### Solid 1 and SolidStart 2
+
+```sh
+npm install @ops-ai/solid-feature-flags-toggly 'solid-js@^1.9'
+```
+
+The examples below use the package root for Solid 1.9.x. Configure Vite with `vite-plugin-solid`; the package exports preserved JSX through the `solid` condition, so the consumer compiles it with the same Solid runtime. Browsers need Fetch, AbortController and WebCrypto for signed definitions. For Node-hosted SSR, use the [SolidStart integration](https://docs.toggly.io/sdks/javascript/solidstart) with its separate Node-only server entrypoint, signed public snapshots and reactive hydration.
 
 ## Provider and declarative gates
 
@@ -177,7 +212,7 @@ Tests cover real WebCrypto envelopes and tampering, cache failures, identity rac
 Use `@ops-ai/solid-feature-flags-toggly` with SolidStart 2 and Node 24+. The browser entrypoint provides native Solid gates and accessors. The Node-only `/server` entrypoint reuses the Toggly Node client for backend evaluation and builds a separately verified public snapshot for server rendering.
 
 ```sh
-npm install @ops-ai/solid-feature-flags-toggly solid-js
+npm install @ops-ai/solid-feature-flags-toggly 'solid-js@^1.9'
 ```
 
 Use separate backend and frontend application keys. The backend key and full definitions remain on the server. Only explicitly exposed frontend definitions and deliberately projected public targeting are serialized. Feature gates control rollout behavior; authenticate and authorize requests separately.
