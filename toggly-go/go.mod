@@ -3,7 +3,7 @@ module github.com/ops-ai/Toggly.FeatureManagement/toggly-go
 go 1.26.0
 
 require (
-	github.com/coder/websocket v1.8.16
+	github.com/coder/websocket v1.8.17
 	github.com/lib/pq v1.12.3
 	github.com/mattn/go-sqlite3 v1.14.55
 	github.com/mileusna/useragent v1.3.5
