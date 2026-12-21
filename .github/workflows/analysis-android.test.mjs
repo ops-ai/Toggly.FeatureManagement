@@ -293,7 +293,8 @@ test('preserves Android Java matrix, Gradle checks, native telemetry coverage an
     const scan = step(sonar, name);
     for (const arg of [
       '-Dsonar.projectVersion=${{ steps.sonar_version.outputs.version }}', '-Dsonar.sources=${{ env.SDK_ROOT }}',
-      '-Dsonar.exclusions=**/build/**,**/test/**,**/androidTest/**,**/*.bak',
+      '-Dsonar.exclusions=**/build/**,**/test/**,**/androidTest/**,**/*.bak,**/*.gradle.kts,**/*.toml,**/*.md',
+      '-Dsonar.coverage.exclusions=**/*.gradle.kts,**/*.toml,**/*.md',
       '-Dsonar.test.inclusions=**/src/test/**,**/src/androidTest/**,**/tool/test_*.py',
       '-Dsonar.coverage.jacoco.xmlReportPaths=coverage-artifacts/**/build/reports/kover/report.xml,coverage-artifacts/**/build/reports/coverage/androidTest/debug/connected/report.xml',
       '-Dsonar.python.coverage.reportPaths=coverage-artifacts/**/coverage.xml',

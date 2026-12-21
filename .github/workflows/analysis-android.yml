@@ -432,7 +432,8 @@ jobs:
             -Dsonar.organization=ops-ai
             -Dsonar.projectName="Toggly SDKs - Android"
             -Dsonar.sources=${{ env.SDK_ROOT }}
-            -Dsonar.exclusions=**/build/**,**/test/**,**/androidTest/**,**/*.bak
+            -Dsonar.exclusions=**/build/**,**/test/**,**/androidTest/**,**/*.bak,**/*.gradle.kts,**/*.toml,**/*.md
+            -Dsonar.coverage.exclusions=**/*.gradle.kts,**/*.toml,**/*.md
             -Dsonar.test.inclusions=**/src/test/**,**/src/androidTest/**,**/tool/test_*.py
             -Dsonar.coverage.jacoco.xmlReportPaths=coverage-artifacts/**/build/reports/kover/report.xml,coverage-artifacts/**/build/reports/coverage/androidTest/debug/connected/report.xml
             -Dsonar.python.coverage.reportPaths=coverage-artifacts/**/coverage.xml
@@ -458,7 +459,8 @@ jobs:
             -Dsonar.qualitygate.wait=true
             -Dsonar.projectName="Toggly SDKs - Android"
             -Dsonar.sources=${{ env.SDK_ROOT }}
-            -Dsonar.exclusions=**/build/**,**/test/**,**/androidTest/**,**/*.bak
+            -Dsonar.exclusions=**/build/**,**/test/**,**/androidTest/**,**/*.bak,**/*.gradle.kts,**/*.toml,**/*.md
+            -Dsonar.coverage.exclusions=**/*.gradle.kts,**/*.toml,**/*.md
             -Dsonar.test.inclusions=**/src/test/**,**/src/androidTest/**,**/tool/test_*.py
             -Dsonar.coverage.jacoco.xmlReportPaths=coverage-artifacts/**/build/reports/kover/report.xml,coverage-artifacts/**/build/reports/coverage/androidTest/debug/connected/report.xml
             -Dsonar.python.coverage.reportPaths=coverage-artifacts/**/coverage.xml
