@@ -34,12 +34,14 @@ beforeAll(() => {
 
 test('renders the public provider with MMKV4 storage and local-only controls', async () => {
   const previous = globalThis.fetch;
-  globalThis.fetch = jest.fn(async () => ({
-    status: 503,
-    ok: false,
-    headers: {get: () => null},
-    text: async () => '',
-  })) as typeof fetch;
+  globalThis.fetch = jest.fn(async () =>
+    ({
+      status: 503,
+      ok: false,
+      headers: {get: () => null},
+      text: async () => '',
+    }) as unknown as Response,
+  ) as typeof fetch;
   let renderer: ReactTestRenderer.ReactTestRenderer;
   await ReactTestRenderer.act(async () => {
     renderer = ReactTestRenderer.create(<App />);
