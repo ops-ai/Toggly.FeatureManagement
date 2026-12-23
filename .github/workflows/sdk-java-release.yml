@@ -65,6 +65,9 @@ jobs:
       - name: Test Java signature diagnostic
         run: python3 .github/scripts/report-java-signature-fingerprint.test.py
 
+      - name: Verify Java Central publish wait contract
+        run: node --test .github/workflows/sdk-java-release.test.mjs
+
       - name: Resolve release version
         id: release
         uses: ./.github/actions/resolve-release-version
