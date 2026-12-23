@@ -1,4 +1,4 @@
-## Unreleased
+## 1.7.0 — 2026-12-23
 
 ### Added
 - Typed flag getters `getStringValue`, `getNumberValue`, `getJsonValue(…, isT?)`,
@@ -6,6 +6,7 @@
   decode by the assigned variant's declared `valueType` [OPS-2107].
 
 ### Changed
+- Depends on `@ops-ai/react-native-toggly-core` `^1.12.0` and `@ops-ai/toggly-hooks-types` `^1.5.0`.
 - `engines.node` floor raised from `>=18` to `>=22` (Node 18 and 20 are EOL).
 - CI unit matrix exercises Node 22, 24, and 26; packed native hosts prove React Native 0.70.15 (peer floor) and 0.88.1 (latest).
 - Peer floor remains `react-native >=0.70.0` (adapter unit-test pin stays on `^0.84.0` until RN 0.87+ strict TypeScript moduleResolution is adopted).
