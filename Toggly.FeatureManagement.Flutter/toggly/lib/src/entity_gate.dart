@@ -51,6 +51,22 @@ class EntityGate {
   }
 }
 
+/// Evaluated-signed value envelope `{enabled, valueType?, value?}` (OPS-2102).
+///
+/// The boolean rail is [enabled]; [valueType] / [value] feed the typed value
+/// getters without requiring `enableVariants`.
+class EvaluatedEnvelope {
+  const EvaluatedEnvelope({
+    required this.enabled,
+    this.valueType,
+    this.value,
+  });
+
+  final bool enabled;
+  final String? valueType;
+  final dynamic value;
+}
+
 class TogglyEntityContext {
   const TogglyEntityContext({
     required this.kind,
@@ -93,6 +109,9 @@ bool resolveEvaluatedDefinition(
   }
   if (value == false) {
     return false;
+  }
+  if (value is EvaluatedEnvelope) {
+    return value.enabled;
   }
   if (value is! EntityGate || !isEntityGate(value)) {
     return false;
@@ -182,6 +201,17 @@ dynamic parseDefinitionValue(dynamic value) {
     final gate = tryParseEntityGate(map);
     if (gate != null) {
       return gate;
+    }
+    final enabled = map['enabled'];
+    if (enabled is bool) {
+      final valueType = map['valueType'];
+      return EvaluatedEnvelope(
+        enabled: enabled,
+        valueType:
+            valueType is String && valueType.isNotEmpty ? valueType : null,
+        value:
+            map.containsKey('value') ? map['value'] : map['configurationValue'],
+      );
     }
   }
   return false;

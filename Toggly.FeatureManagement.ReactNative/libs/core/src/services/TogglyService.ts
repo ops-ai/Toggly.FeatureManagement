@@ -11,6 +11,7 @@ const attachClientSystemMetrics: typeof clientTelemetry.attachClientSystemMetric
 import {
   appendEvaluationContext,
   isCacheLruEnabled,
+  isEntityGate,
   normalizeEntityContext,
   parseCacheLruIndex,
   registerContext as registerEntityContext,
@@ -46,10 +47,17 @@ import type {
   TogglyEventListener,
   TogglyEventType,
   EvaluatedVariantDef,
+  FeatureValueType,
   VariantResult,
 } from '../models';
 import { HookExecutor } from './HookExecutor';
 import { decodeVariantValue } from '../decode-variant-value';
+import {
+  decodeDateTimeValue,
+  decodeJsonValue,
+  decodeNumberValue,
+  decodeStringValue,
+} from '../decode-feature-value';
 import { EventEmitter } from './EventEmitter';
 import { MemoryStorage } from './MemoryStorage';
 import {
@@ -330,6 +338,8 @@ export class TogglyService {
     const valid = Object.values(flags).every(value => {
       if (typeof value === 'boolean') return true;
       if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+      // OPS-2102 evaluated envelope `{ enabled, valueType?, value? }` (no gate rules).
+      if (typeof (value as {enabled?: unknown}).enabled === 'boolean' && !('rules' in value)) return true;
       const gate = value as {requirement?: unknown; rules?: unknown};
       return (gate.requirement === 'all' || gate.requirement === 'any') && Array.isArray(gate.rules) && gate.rules.every(rule =>
         rule && typeof rule === 'object' && typeof rule.property === 'string' && typeof rule.op === 'string' && typeof rule.value === 'string' &&
@@ -1337,7 +1347,9 @@ export class TogglyService {
     const entry = this.variants[featureKey];
     const resolve = this.captureEvaluation([featureKey]);
     const enabled = resolve(featureKey);
-    return enabled && entry?.variant ? { name: entry.variant, configurationValue: entry.configurationValue } : null;
+    return enabled && entry?.variant
+      ? { name: entry.variant, configurationValue: entry.configurationValue, valueType: entry.valueType }
+      : null;
   }
 
   /**
@@ -1349,6 +1361,82 @@ export class TogglyService {
     isT?: (v: unknown) => v is T,
   ): T | null {
     return decodeVariantValue(this.getVariant(featureKey)?.configurationValue, isT);
+  }
+
+  /**
+   * Resolves `(raw value, declared valueType)` for the typed getters, or null
+   * when the feature is missing, disabled, gated without value, or valueless.
+   * Records one telemetry check, like `getVariant`.
+   *
+   * - {@link TogglyConfig.enableVariants}: the assigned variant's
+   *   `configurationValue` + `valueType`; a variant-less flag falls back to its
+   *   envelope `value`.
+   * - Otherwise: the evaluated boolean rail's `{ enabled, valueType, value }`
+   *   envelope (`configurationValue` accepted as a fallback). No variants needed.
+   */
+  private resolveFlagValue(featureKey: string): { raw: unknown; valueType: FeatureValueType | undefined } | null {
+    const resolve = this.captureEvaluation([featureKey]);
+    if (this.config.enableVariants) {
+      const entry = this.variants?.[featureKey];
+      if (!entry || !resolve(featureKey)) return null;
+      if (entry.variant) return { raw: entry.configurationValue, valueType: entry.valueType };
+      return entry.value === undefined ? null : { raw: entry.value, valueType: entry.valueType };
+    }
+    if (!resolve(featureKey)) return null;
+    const source = (this.features ?? this.config.featureDefaults ?? {}) as Record<string, unknown>;
+    const entry = source[featureKey];
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry) || isEntityGate(entry)) return null;
+    const envelope = entry as { value?: unknown; configurationValue?: unknown; valueType?: FeatureValueType };
+    const raw = envelope.value === undefined ? envelope.configurationValue : envelope.value;
+    return raw === undefined ? null : { raw, valueType: envelope.valueType };
+  }
+
+  /**
+   * Flag value decoded as a `string`, soft-nulling when the feature is
+   * disabled, the declared `valueType` disagrees, or the value is not a string.
+   * Reads the evaluated envelope `value` without `enableVariants`; with it,
+   * reads the assigned variant's `configurationValue`.
+   */
+  getStringValue(featureKey: string): string | null {
+    const resolved = this.resolveFlagValue(featureKey);
+    if (!resolved) return null;
+    return decodeStringValue(resolved.raw, resolved.valueType);
+  }
+
+  /**
+   * Flag value decoded as a `number`, soft-nulling when the feature is
+   * disabled, the declared `valueType` disagrees, or the value cannot be
+   * parsed as a number. See `getStringValue` for rail resolution.
+   */
+  getNumberValue(featureKey: string): number | null {
+    const resolved = this.resolveFlagValue(featureKey);
+    if (!resolved) return null;
+    return decodeNumberValue(resolved.raw, resolved.valueType);
+  }
+
+  /**
+   * Flag value as JSON, soft-nulling when the feature is disabled, the
+   * declared `valueType` disagrees, or (with `isT`) the guard fails.
+   * See `getStringValue` for rail resolution.
+   */
+  getJsonValue<T = unknown>(
+    featureKey: string,
+    isT?: (v: unknown) => v is T,
+  ): T | null {
+    const resolved = this.resolveFlagValue(featureKey);
+    if (!resolved) return null;
+    return decodeJsonValue(resolved.raw, resolved.valueType, isT);
+  }
+
+  /**
+   * Flag value decoded as a `Date` (ISO-8601 wire string), soft-nulling when
+   * the feature is disabled, the declared `valueType` disagrees, or the value
+   * cannot be parsed. See `getStringValue` for rail resolution.
+   */
+  getDateTimeValue(featureKey: string): Date | null {
+    const resolved = this.resolveFlagValue(featureKey);
+    if (!resolved) return null;
+    return decodeDateTimeValue(resolved.raw, resolved.valueType);
   }
 
   /**

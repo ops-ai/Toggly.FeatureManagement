@@ -160,6 +160,17 @@ class EntityGateTest {
     }
 
     @Test
+    fun `parses evaluated value envelope as boolean definition with value`() {
+        val parsed = parseEvaluatedDefinitions(
+            """{"A":{"enabled":true,"valueType":"string","value":"x"},"B":{"enabled":false},"C":{"valueType":"string"}}"""
+        )
+        assertEquals(EvaluatedDefinition.BooleanValue(true, "string", "x"), parsed["A"])
+        assertEquals(EvaluatedDefinition.BooleanValue(false), parsed["B"])
+        assertEquals(EvaluatedDefinition.BooleanValue(false), parsed["C"])
+        assertEquals(mapOf("A" to true, "B" to false, "C" to false), toBooleanDefinitions(parsed))
+    }
+
+    @Test
     fun `parses mixed definitions json`() {
         val raw = """{"On":true,"Gated":{"requirement":"all","rules":[{"property":"Color","op":"eq","value":"red"}]}}"""
         val parsed = parseEvaluatedDefinitions(raw)

@@ -235,6 +235,21 @@ describe('togglyPlugin contentLoaded -> page feature mapping (integration)', () 
     expect(mapping).toEqual({ '/docs/feature': 'Features' });
   });
 
+  it('discovers nested md/mdx files and ignores node_modules trees', async () => {
+    writeFile('docs/root.md', frontmatter('Root'));
+    writeFile('docs/nested/deep/page.mdx', frontmatter('Deep'));
+    writeFile('docs/node_modules/pkg/ignored.md', frontmatter('ShouldIgnore'));
+    writeFile('docs/node_modules/pkg/nested/also-ignored.mdx', frontmatter('ShouldIgnoreToo'));
+    writeFile('docs/.hidden.md', frontmatter('Hidden'));
+    writeFile('docs/nested/.secret.mdx', frontmatter('Secret'));
+
+    const mapping = await runPluginExtraction(tmpDir, []);
+    expect(mapping).toEqual({
+      '/docs/root': 'Root',
+      '/docs/nested/deep/page': 'Deep',
+    });
+  });
+
   it('maps same-line and continuation x-feature scalars without regex backtracking', async () => {
     writeFile('docs/same-line.mdx', frontmatter('SameLineFeature'));
     writeFile('docs/continuation.mdx', '---\nx-feature:\n  RestrictedFeature\n---\n\n# Restricted\n');

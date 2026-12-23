@@ -7,7 +7,7 @@
     <parent>
         <groupId>io.toggly</groupId>
         <artifactId>toggly-parent</artifactId>
-        <version>2.4.0</version>
+        <version>2.5.0</version>
         <relativePath>../pom.xml</relativePath>
     </parent>
 
@@ -16,7 +16,7 @@
     <description>Spring Boot 4 auto-configuration for Toggly feature flags</description>
 
     <properties>
-        <spring-boot.version>4.1.2</spring-boot.version>
+        <spring-boot.version>4.2.0</spring-boot.version>
     </properties>
 
     <dependencies>

@@ -45,6 +45,13 @@ const attachClientSystemMetrics: AttachClientSystemMetrics =
 
 import { FeatureRequirement, StorageKeys, TogglyConfig, VariantResult, EvaluatedVariantDef } from './models';
 import { decodeVariantValue } from './decode-variant-value';
+import {
+  decodeDateTimeValue,
+  decodeJsonValue,
+  decodeNumberValue,
+  decodeStringValue,
+  type FeatureValueType,
+} from './feature-value-codec';
 import { HookExecutor } from './hooks';
 import {
   appendEvaluationContext,
@@ -66,6 +73,9 @@ import {
   type EvaluatedDefinitions,
   type TogglyEntityContext,
 } from '@ops-ai/toggly-hooks-types';
+
+type FeatureContextInput = TogglyEntityContext | Record<string, unknown> | null;
+
 import {
   applyLocalGate,
   buildFlagGateIndex,
@@ -919,6 +929,96 @@ export class Toggly {
   ): T | null {
     const variant = Toggly.getVariant(featureKey);
     return decodeVariantValue(variant?.configurationValue, isT);
+  }
+
+  /**
+   * Resolve one typed flag value (OPS-2102).
+   *
+   * - Not enabled → `null`.
+   * - Declared `valueType` (from the evaluated envelope; legacy catalogs omit
+   *   it) mismatching `decode`'s own type soft-nulls instead of throwing.
+   * - Source value: the evaluated envelope's `value`, else its
+   *   `configurationValue`, else the assigned variant's `configurationValue`.
+   */
+  private static _resolveTypedValue<T>(
+    featureKey: string,
+    decode: (raw: unknown, declared?: FeatureValueType | null) => T | null,
+    context?: FeatureContextInput,
+    kind?: string,
+  ): T | null {
+    if (!Toggly.isFeatureOn(featureKey, context, kind)) {
+      return null;
+    }
+    const evaluation = Toggly.captureEvaluation();
+    const raw = evaluation.flags[featureKey];
+    // Include hybrid EntityGate + value envelopes (OPS-2102 wire). Pure gates
+    // have no top-level value/configurationValue and soft-null below.
+    const carrier =
+      raw !== null && typeof raw === 'object'
+        ? (raw as unknown as Record<string, unknown>)
+        : undefined;
+    // enableVariants reduces snapshot flags to plain booleans, which drops the
+    // catalog's declared valueType. Fall back to the variant envelope's own
+    // valueType so typed getters still see it (OPS-2102 review finding).
+    const declaredValueType =
+      (carrier?.valueType as FeatureValueType | undefined) ??
+      Toggly.variantsValue?.[featureKey]?.valueType ??
+      null;
+    let sourceValue: unknown;
+    if (carrier) {
+      sourceValue =
+        carrier.value === undefined
+          ? carrier.configurationValue
+          : carrier.value;
+    } else {
+      // Prefer the variants-rail payload directly. getVariant requires a
+      // variant name; enabled flags can still carry configurationValue/value
+      // without one (or after clients strip the default projection).
+      const variantEntry = evaluation.variants?.[featureKey] as
+        | { value?: unknown; configurationValue?: unknown }
+        | undefined;
+      sourceValue =
+        variantEntry?.value === undefined
+          ? variantEntry?.configurationValue
+          : variantEntry.value;
+    }
+    return decode(sourceValue, declaredValueType);
+  }
+
+  /** Typed getter for `string` flag values. Returns `null` when disabled, unset, or mistyped. */
+  static getStringValue(
+    featureKey: string,
+    context?: FeatureContextInput,
+    kind?: string,
+  ): string | null {
+    return Toggly._resolveTypedValue(featureKey, decodeStringValue, context, kind);
+  }
+
+  /** Typed getter for `number` flag values. Returns `null` when disabled, unset, or mistyped. */
+  static getNumberValue(
+    featureKey: string,
+    context?: FeatureContextInput,
+    kind?: string,
+  ): number | null {
+    return Toggly._resolveTypedValue(featureKey, decodeNumberValue, context, kind);
+  }
+
+  /** Typed getter for `json` flag values (object/array). Returns `null` when disabled, unset, or mistyped. */
+  static getJsonValue(
+    featureKey: string,
+    context?: FeatureContextInput,
+    kind?: string,
+  ): unknown {
+    return Toggly._resolveTypedValue(featureKey, decodeJsonValue, context, kind);
+  }
+
+  /** Typed getter for `datetime` flag values, decoded to a `Date`. Returns `null` when disabled, unset, or mistyped. */
+  static getDateTimeValue(
+    featureKey: string,
+    context?: FeatureContextInput,
+    kind?: string,
+  ): Date | null {
+    return Toggly._resolveTypedValue(featureKey, decodeDateTimeValue, context, kind);
   }
 
   static fetchFeatureFlags(): Promise<{ [key: string]: boolean }> {

@@ -178,6 +178,28 @@ class TestDefinitionCacheHelpers:
         assert defs[0].allocation.default_when_enabled == "A"
         assert defs[0].allocation.user[0].users == ["u1"]
 
+    def test_parse_definitions_payload_preserves_value_type_and_value(self) -> None:
+        defs = parse_definitions_payload(
+            [
+                {
+                    "featureKey": "greeting",
+                    "filters": [{"name": "AlwaysOn", "parameters": {}}],
+                    "valueType": "string",
+                    "value": "hello",
+                },
+                {
+                    "featureKey": "legacy-config",
+                    "filters": [{"name": "AlwaysOn", "parameters": {}}],
+                    "valueType": "number",
+                    "configurationValue": 42,
+                },
+            ]
+        )
+        assert defs[0].value_type == "string"
+        assert defs[0].value == "hello"
+        assert defs[1].value_type == "number"
+        assert defs[1].value == 42
+
     def test_parse_signed_timestamp_and_stale(self) -> None:
         assert parse_signed_timestamp(True) is None
         assert parse_signed_timestamp(12.5) == 12

@@ -253,6 +253,62 @@ describe('entity-gate', () => {
     ).toBe(true)
   })
 
+  it('fails closed when a rule operator or property is not a string', () => {
+    const numericOp = {
+      requirement: 'all' as const,
+      rules: [{ property: 'Color', op: 1 as unknown as string, value: 'red' }],
+    }
+    expect(() => applyEntityGate(numericOp, { Color: 'red' })).not.toThrow()
+    expect(applyEntityGate(numericOp, { Color: 'red' })).toBe(false)
+
+    const numericProperty = {
+      requirement: 'all' as const,
+      rules: [{ property: 1 as unknown as string, op: 'eq', value: 'red' }],
+    }
+    expect(() => applyEntityGate(numericProperty, { '1': 'red' })).not.toThrow()
+    expect(applyEntityGate(numericProperty, { '1': 'red' })).toBe(false)
+
+    const objectValue = {
+      requirement: 'all' as const,
+      rules: [{ property: 'Color', op: 'eq', value: { n: 1 } as unknown as string }],
+    }
+    expect(() => applyEntityGate(objectValue, { Color: '[object Object]' })).not.toThrow()
+    expect(applyEntityGate(objectValue, { Color: '[object Object]' })).toBe(false)
+  })
+
+  it('compares numeric and boolean rule values as text', () => {
+    expect(
+      applyEntityGate(
+        {
+          requirement: 'all',
+          rules: [{ property: 'Total', op: 'gt', value: 10 as unknown as string, type: 'number' }],
+        },
+        { Total: 20 },
+      ),
+    ).toBe(true)
+    expect(
+      applyEntityGate(
+        {
+          requirement: 'all',
+          rules: [{ property: 'Total', op: 'gt', value: 9 as unknown as string, type: 'number' }],
+        },
+        { Total: 9 },
+      ),
+    ).toBe(false)
+    expect(
+      applyEntityGate(
+        { requirement: 'all', rules: [{ property: 'Color', op: 'eq', value: 1 as unknown as string }] },
+        { Color: '1' },
+      ),
+    ).toBe(true)
+    expect(
+      applyEntityGate(
+        { requirement: 'all', rules: [{ property: 'Active', op: 'eq', value: true as unknown as string }] },
+        { Active: 'TRUE' },
+      ),
+    ).toBe(true)
+  })
+
   it('fails closed for an unknown operator', () => {
     expect(
       applyEntityGate(

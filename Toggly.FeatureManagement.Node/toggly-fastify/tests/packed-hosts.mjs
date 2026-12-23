@@ -186,7 +186,7 @@ function verifyPackedFile(tarball) {
     assert.ok(contents.includes(expected), `packed adapter contains ${expected}`)
   }
   const manifest = JSON.parse(run('tar', ['-xOf', tarball, 'package/package.json']))
-  assert.equal(manifest.dependencies['@ops-ai/toggly-node-core'], '^0.14.0')
+  assert.equal(manifest.dependencies['@ops-ai/toggly-node-core'], '^0.15.0')
 }
 
 function packCore() {
@@ -232,7 +232,7 @@ try {
   // Upstream still publishes Fastify 4 (dist-tag "four"); keep proving both majors.
   for (const host of [
     { fastify: '4.29.1', node: nodeFastify4, minimumNode: 22 },
-    { fastify: '5.12.7', node: nodeFastify5, minimumNode: 22 },
+    { fastify: '5.12.8', node: nodeFastify5, minimumNode: 22 },
   ]) {
     assert.ok(
       nodeMajor(host.node) >= host.minimumNode,
