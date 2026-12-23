@@ -4,13 +4,30 @@ export default defineConfig({
   test: {
     projects: [
       {
+        resolve: {
+          alias: { 'solid-js': 'solid-js2' },
+          conditions: ['browser'],
+        },
+        test: {
+          name: 'solid2',
+          setupFiles: ['tests/setup.ts'],
+          environment: 'jsdom',
+          include: ['tests/solid2.test.ts'],
+        },
+      },
+      {
         plugins: [solid()],
         test: {
           name: 'browser',
           setupFiles: ['tests/setup.ts'],
           environment: 'jsdom',
           include: ['tests/*.test.ts', 'tests/*.test.tsx'],
-          exclude: ['tests/server.test.ts', 'tests/server-*.test.ts', 'tests/native-ssr.test.tsx'],
+          exclude: [
+            'tests/solid2.test.ts',
+            'tests/server.test.ts',
+            'tests/server-*.test.ts',
+            'tests/native-ssr.test.tsx',
+          ],
         },
       },
       {

@@ -254,21 +254,15 @@ describe('frontend telemetry ownership', () => {
     const fetch = vi.fn()
       .mockResolvedValueOnce(response({ Enabled: true }))
       .mockResolvedValueOnce(response({ Enabled: false }));
-    let socket: {
-      onopen: (() => void) | null;
-      onmessage: ((event: MessageEvent) => void) | null;
-      onerror: ((event: Event) => void) | null;
-      onclose: (() => void) | null;
-      close: ReturnType<typeof vi.fn>;
-    } | undefined;
     class FakeWebSocket {
+      static latest: FakeWebSocket | undefined;
       onopen: (() => void) | null = null;
       onmessage: ((event: MessageEvent) => void) | null = null;
       onerror: ((event: Event) => void) | null = null;
       onclose: (() => void) | null = null;
       close = vi.fn();
       constructor() {
-        socket = this;
+        FakeWebSocket.latest = this;
       }
     }
     vi.stubGlobal('WebSocket', FakeWebSocket);
@@ -279,6 +273,7 @@ describe('frontend telemetry ownership', () => {
       featureFlagsRefreshInterval: 60_000,
     });
     client.startWebSocket();
+    const socket = FakeWebSocket.latest;
     expect(socket).toBeDefined();
     socket?.onopen?.();
     socket?.onmessage?.({ data: JSON.stringify({ type: 'ping' }) } as MessageEvent);

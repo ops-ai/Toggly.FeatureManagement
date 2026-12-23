@@ -1,3 +1,12 @@
+## 0.7.0
+
+2026-12-20
+
+### Added
+
+- Solid 2 applications can import components, hooks and the browser client from `@ops-ai/solid-feature-flags-toggly/solid2`. Read `flags()`, `loading()` and `error()` for reactive state. The Solid 1 resource API remains available from the package root for Solid 1.9 applications.
+- Both versions share the Node `/server` entry point, snapshot filtering and flag evaluation.
+
 ## 0.6.2
 
 2026-11-18
