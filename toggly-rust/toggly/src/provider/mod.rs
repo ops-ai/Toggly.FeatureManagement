@@ -197,9 +197,9 @@ impl DefinitionsProvider {
                     let ws_url = Self::build_ws_url(&ws_config, ws_etag.read().as_deref());
                     debug!(url = %ws_url, "Connecting WebSocket");
                     // Name aws-lc-rs explicitly: with `telemetry` enabled, rustls
-                    // also compiles in `ring` (tonic tls-ring), and
-                    // `connect_async`'s default ClientConfig::builder() panics.
-                    // Do not install_default() — that would override the host app.
+                    // also compiles in `ring` (tonic tls-ring), and unnamed
+                    // rustls builders / `connect_async` panic. Do not
+                    // install_default() — that would override the host app.
                     let connector = crate::ws_tls::live_updates_tls_connector();
                     match tokio_tungstenite::connect_async_tls_with_config(
                         ws_url.as_str(),

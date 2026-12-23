@@ -2,7 +2,7 @@
 //!
 //! With the `telemetry` feature, both `ring` (via tonic `tls-ring`) and
 //! `aws-lc-rs` (via reqwest `rustls`) are compiled into `rustls` 0.23. In that
-//! state, `ClientConfig::builder()` / `tokio_tungstenite::connect_async` panic
+//! state, unnamed rustls builders / `tokio_tungstenite::connect_async` panic
 //! unless a process-level default crypto provider has already been installed.
 //!
 //! This crate is a library: it must not call
@@ -83,18 +83,26 @@ mod tests {
     use tokio_tungstenite::{accept_async, connect_async_tls_with_config};
 
     /// Seer MEDIUM precondition: telemetry pulls `ring` while reqwest pulls
-    /// `aws-lc-rs`, so the default rustls builder cannot pick a provider.
+    /// `aws-lc-rs`, and no process-default provider is installed — so unnamed
+    /// rustls builders cannot pick a provider. Production code must use
+    /// [`ClientConfig::builder_with_provider`] (see [`rustls_client_config`]).
+    #[cfg(feature = "telemetry")]
+    fn dual_crypto_providers_without_process_default() -> bool {
+        // Touch both provider modules so this fails to compile if either is absent.
+        // Avoid deprecated `ring::default_provider()` / `ClientConfig::builder()`.
+        let _aws = rustls::crypto::aws_lc_rs::DEFAULT_CIPHER_SUITES.len();
+        let _ring = rustls::crypto::ring::DEFAULT_CIPHER_SUITES.len();
+        debug_assert!(_aws > 0 && _ring > 0);
+        rustls::crypto::CryptoProvider::get_default().is_none()
+    }
+
     #[cfg(feature = "telemetry")]
     #[test]
-    fn default_client_config_builder_panics_with_dual_crypto_providers() {
-        let panicked = std::panic::catch_unwind(|| {
-            let _ = ClientConfig::builder();
-        })
-        .is_err();
+    fn dual_crypto_providers_present_without_process_default() {
         assert!(
-            panicked,
-            "ClientConfig::builder() must panic when both ring and aws-lc-rs \
-             are compiled in and no process default is installed"
+            dual_crypto_providers_without_process_default(),
+            "telemetry must link ring while reqwest links aws-lc-rs, with no \
+             process-default CryptoProvider installed"
         );
     }
 
@@ -112,11 +120,9 @@ mod tests {
     async fn wss_connect_with_named_provider_succeeds_under_dual_crypto_providers() {
         // Reaffirm the dual-provider trap is present for this binary.
         assert!(
-            std::panic::catch_unwind(|| {
-                let _ = ClientConfig::builder();
-            })
-            .is_err(),
-            "test requires both rustls crypto providers to be compiled in"
+            dual_crypto_providers_without_process_default(),
+            "test requires both rustls crypto providers to be compiled in \
+             with no process-default CryptoProvider"
         );
 
         let (cert_der, key_der) = test_cert_and_key();
