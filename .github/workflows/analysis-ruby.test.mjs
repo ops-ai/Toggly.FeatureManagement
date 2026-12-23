@@ -24,3 +24,24 @@ test('Ruby reporting jobs use toJSON(run_reporting) fail-open for string false',
     /allow-skipped: \$\{\{ toJSON\(inputs\.run_reporting\) == 'false' && 'sonar,dependency-check' \|\| 'none' \}\}/,
   );
 });
+
+test('OWASP job pre-warms bundler-audit advisory DB before parallel Gemfile.lock scans', () => {
+  const dependencyCheck = job('dependency-check');
+
+  assert.match(dependencyCheck, /Pre-warm bundler-audit advisory database/);
+  assert.match(
+    dependencyCheck,
+    /\$\{RUNNER_TEMP\}\/_github_home\/\.local\/share\/ruby-advisory-db/,
+  );
+  assert.match(
+    dependencyCheck,
+    /git clone --depth 1 https:\/\/github\.com\/rubysec\/ruby-advisory-db\.git/,
+  );
+  // Analyzer stays enabled for all three Ruby gems under toggly-ruby/.
+  assert.doesNotMatch(dependencyCheck, /--disableBundleAudit/);
+  assert.match(dependencyCheck, /path: \$\{\{ env\.SDK_ROOT \}\}/);
+
+  const prewarmIndex = dependencyCheck.indexOf('Pre-warm bundler-audit advisory database');
+  const scanIndex = dependencyCheck.indexOf('Run OWASP Dependency Check');
+  assert.ok(prewarmIndex !== -1 && scanIndex !== -1 && prewarmIndex < scanIndex);
+});
