@@ -249,6 +249,43 @@ describe('frontend telemetry ownership', () => {
     expect(telemetry.reporter.dispose).toHaveBeenCalledTimes(1);
   });
 
+  it('refreshes definitions from websocket update messages and ignores pings', async () => {
+    installBrowserGlobals();
+    const fetch = vi.fn()
+      .mockResolvedValueOnce(response({ Enabled: true }))
+      .mockResolvedValueOnce(response({ Enabled: false }));
+    class FakeWebSocket {
+      static latest: FakeWebSocket | undefined;
+      onopen: (() => void) | null = null;
+      onmessage: ((event: MessageEvent) => void) | null = null;
+      onerror: ((event: Event) => void) | null = null;
+      onclose: (() => void) | null = null;
+      close = vi.fn();
+      constructor() {
+        FakeWebSocket.latest = this;
+      }
+    }
+    vi.stubGlobal('WebSocket', FakeWebSocket);
+
+    const client = createBrowserClient({
+      appKey: 'app',
+      fetch,
+      featureFlagsRefreshInterval: 60_000,
+    });
+    client.startWebSocket();
+    const socket = FakeWebSocket.latest;
+    expect(socket).toBeDefined();
+    socket?.onopen?.();
+    socket?.onmessage?.({ data: JSON.stringify({ type: 'ping' }) } as MessageEvent);
+    socket?.onmessage?.({ data: JSON.stringify({ type: 'flags-updated' }) } as MessageEvent);
+    socket?.onmessage?.({ data: 'not-json' } as MessageEvent);
+    socket?.onerror?.(new Event('error'));
+
+    await expect(client.getFlag('Enabled')).resolves.toBe(false);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    client.dispose();
+  });
+
   it('prefers minted instanceId on telemetry and definitions and suppresses client context', async () => {
     installBrowserGlobals();
     const fetch = vi.fn().mockResolvedValue(response({ Enabled: true }));
