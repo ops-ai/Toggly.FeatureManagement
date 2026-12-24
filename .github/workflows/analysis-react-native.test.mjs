@@ -255,7 +255,7 @@ test('preserves all five packages, native consumers, coverage classification and
   assert.match(step(tests, 'Run tests with coverage'), /run: \$\{\{ matrix.test-cmd \}\}/);
   const summary = step(job('summary'), 'Check test results');
   assert.match(summary, /Node: 22\.x, 24\.x, 26\.x/);
-  assert.match(summary, /0\.70\.15 \(peer floor\), 0\.88\.1 \(latest\)/);
+  assert.match(summary, /0\.70\.15 \(peer floor\), 0\.89\.1 \(latest\)/);
   const sonar = job('sonar');
   assert.match(step(sonar, 'Resolve Sonar project version'), /manifest: Toggly.FeatureManagement.ReactNative\/libs\/core\/package.json/);
   for (const name of ['SonarCloud Scan', 'SonarQube Server Scan']) {
