@@ -16,7 +16,7 @@
     <description>Spring WebFlux integration for Toggly feature flags (reactive, non-blocking)</description>
 
     <properties>
-        <!-- Overridable for CI matrix (6.2.x baseline + 7.0.x proof) -->
+        <!-- Overridable for CI matrix (6.2.x baseline + 7.0.x / 7.1.x proof) -->
         <spring.version>6.2.19</spring.version>
         <toggly.spring-security.version>6.5.11</toggly.spring-security.version>
         <reactor.version>3.8.8</reactor.version>
