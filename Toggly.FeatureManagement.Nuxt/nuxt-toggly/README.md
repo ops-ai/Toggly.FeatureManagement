@@ -54,9 +54,9 @@ to targeting context; this module fix does not change that cache behavior.
 Register the same module in `nuxt.config.ts` on both generations. Nuxt 3 uses
 `app.vue`; Nuxt 4 uses `app/app.vue` by default. The module registers its own
 runtime plugins, components and imports independently of that directory layout.
-Keep the Node version required by your Nuxt release: current Nuxt 4.5 requires
-Node 22.19+, 24.11+, or 26+. The SDK's Node 18 declaration is retained for older
-compatible Nuxt releases; it does not override the host framework's engines.
+Keep the Node version required by your Nuxt release: current Nuxt 4.7 requires
+Node 22.22+, 24.15+, or 26+. The SDK packages declare Node `>=22` and do not
+override the host framework's engines.
 
 ```vue
 <script setup lang="ts">

@@ -5,11 +5,12 @@ From this workspace, run `pnpm install --frozen-lockfile && pnpm build`, then:
 ```sh
 node tests/hosts/run.mjs 3.0.0    # retained Nuxt minimum (manual)
 node tests/hosts/run.mjs 3.21.11 locked # current Nuxt 3 major (CI)
-node tests/hosts/run.mjs 4.6.3 locked   # current Nuxt 4 major (CI)
+node tests/hosts/run.mjs 4.6.3 locked   # prior Nuxt 4 proven row (CI)
+node tests/hosts/run.mjs 4.7.0 locked   # current Nuxt 4 major (CI)
 ```
 
 Use Node 22.22+ / 24.15+ / 26+ for these current hosts (SDK engines:
-`>=22`; Nuxt 4.6 also drops Node 20). Current hosts pin Playwright **1.64.1**
+`>=22`; Nuxt 4.6+ also drops Node 20). Current hosts pin Playwright **1.64.1**
 (≥1.60 required: 1.58.x hangs forever extracting Chromium on Node 24.16+/26
 after download hits 100%). CI also sets a per-matrix `PLAYWRIGHT_BROWSERS_PATH`
 so concurrent packed-host jobs do not contend on the shared Chromium cache.
@@ -40,7 +41,8 @@ The runner rejects `TOGGLY_SIGNED_DEFS_ARTIFACT` and checks every dependency's
 resolved URL; no dependency tarballs, aliases, overrides, or source links are
 accepted. The retained locks preserve framework package versions from their
 original snapshots; candidate versions and the public signer/reporter entries
-are maintained with npm. A third lock records the Nuxt 4.6.3 consumer. This is pre-publication candidate evidence, not a claim
+are maintained with npm. Maintained Nuxt 4 locks cover 4.6.3 (prior proven)
+and 4.7.0 (current stable). This is pre-publication candidate evidence, not a claim
 that all four candidate SDK versions are already published.
 
 The first production host retains manual/defaults-only initialization coverage.
@@ -65,7 +67,8 @@ Nuxt 4.0.0's pinned Nitro 2.12.0 builds and serves SSR, but fresh production
 installs can look for browser assets under `.output/server/chunks/public` and
 return ENOENT. A plain Nuxt 4.0 control without this SDK reproduced the same
 failure. Nuxt 4.6.3 passes the complete fixture when the consumer pins Vue
-**3.5.44** (Nuxt 4.6's `vue@^3.5.44` floor); an older direct Vue pin can leave
+**3.5.44** (Nuxt 4.6's `vue@^3.5.44` floor); Nuxt 4.7.0 needs Vue **3.5.46**
+(Nuxt 4.7's `vue@^3.5.46` floor). An older direct Vue pin can leave
 duplicate Vue copies and an incomplete Nitro-traced `vue` package at runtime.
 The peer range is not narrowed.
 
