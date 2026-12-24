@@ -4,7 +4,8 @@
 
 ### Compatibility
 - Declare Python 3.15 support and add it to the Flask CI matrix. Declared
-  floor remains Python 3.8+ / Flask `>=2.0`.
+  floor remains Python 3.8+ / Flask `>=2.0`. Packed-host current row
+  validates Flask 3.1.x (latest stable 3.1.3).
 
 ## 0.4.0 - 2026-09-23
 
