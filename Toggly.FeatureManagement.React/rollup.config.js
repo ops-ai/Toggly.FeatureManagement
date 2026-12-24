@@ -13,6 +13,25 @@ export default [
         format: "cjs",
         sourcemap: true,
       },
+    ],
+    plugins: [
+      resolve(),
+      commonjs(),
+      typescript({
+        tsconfig: "./tsconfig.json",
+        compilerOptions: {
+          declaration: false,
+          declarationMap: false,
+          declarationDir: undefined,
+          emitDeclarationOnly: false,
+        },
+      }),
+    ],
+  },
+  {
+    input: "src/index.ts",
+    external: ["react", "react/jsx-runtime", "@ops-ai/toggly-signed-defs", "@ops-ai/toggly-client-telemetry", "@ops-ai/toggly-client-telemetry/browser"],
+    output: [
       {
         file: "dist/esm/index.js",
         format: "esm",
@@ -22,7 +41,12 @@ export default [
     plugins: [
       resolve(),
       commonjs(),
-      typescript({ tsconfig: "./tsconfig.json" }),
+      typescript({
+        tsconfig: "./tsconfig.json",
+        compilerOptions: {
+          declarationDir: "dist/esm/types",
+        },
+      }),
     ],
   },
   {
