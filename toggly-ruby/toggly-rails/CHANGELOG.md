@@ -9,8 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- CI Rails hosts bumped to latest patches: 7.2.4 and 8.1.4 (7.0.10, 7.1.6, and
-  8.0.5.1 were already current). Declared floor remains `railties >= 7.0`.
+- CI Rails hosts bumped to latest patches: 8.0.5.2 and 8.1.4.1 (7.0.10, 7.1.6,
+  and 7.2.4 remain current). Declared floor remains `railties >= 7.0`.
+- CI Ruby hosts bumped to 3.3.14 / 3.4.13 / 4.0.10 (declared floor remains
+  Ruby `>= 3.3.0`).
 - Pin development/test `json` to `~> 2.7` so Rails 7.0 / 7.1 / 8.0 hosts keep
   working (ActiveSupport still passes `quirks_mode` removed in json 3).
 

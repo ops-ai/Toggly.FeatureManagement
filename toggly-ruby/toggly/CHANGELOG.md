@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- CI host matrix now exercises Ruby 3.3.14, 3.4.13, and 4.0.10 (latest patches;
+  declared floor remains Ruby `>= 3.3.0`).
+- Added definitions API contract specs that load shared filter-parity and
+  variant-allocator fixtures over mocked `definitions/{app}/{env}` HTTP and
+  evaluate through the public `Client` surface.
+
+### Fixed
+
+- Removed unused local `connected_flag` assignments in the WebSocket connect
+  path (RuboCop `Lint/UselessAssignment` after the lockfile refresh).
+
 ## [2.1.0] - 2026-11-28
 
 ### Added

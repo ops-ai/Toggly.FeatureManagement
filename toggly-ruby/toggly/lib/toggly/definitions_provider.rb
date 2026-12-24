@@ -286,7 +286,6 @@ module Toggly
       log_debug("Connecting WebSocket to: #{url}")
 
       provider = self
-      connected_flag = false
 
       begin
         @ws = WebSocket::Client::Simple.connect(url)
@@ -299,7 +298,6 @@ module Toggly
       @ws.on :open do
         provider.instance_variable_set(:@ws_connected, true)
         provider.instance_variable_set(:@last_fallback_refresh, Time.now)
-        connected_flag = true
         provider.send(:log_debug, "WebSocket connected")
       end
 
@@ -330,7 +328,6 @@ module Toggly
       @ws.on :close do |_e|
         provider.instance_variable_set(:@ws_connected, false)
         provider.instance_variable_set(:@ws, nil)
-        connected_flag = false
         provider.send(:log_debug, "WebSocket connection closed")
       end
 
