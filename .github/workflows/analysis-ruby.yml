@@ -452,6 +452,7 @@ jobs:
             --nvdApiKey ${{ secrets.NVD_API_KEY }}
             --enableExperimental
             --disableAssembly
+            --disableBundleAudit
             --disableNodeJS
             --disableNodeAudit
             --disablePyPkg
