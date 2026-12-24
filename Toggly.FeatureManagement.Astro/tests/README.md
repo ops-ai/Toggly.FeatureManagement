@@ -2,7 +2,7 @@
 
 Run `npm ci`, `npm run test:coverage`, `npm run build`, and
 `npm run test:package` in the SDK package first. Then run either
-`npm run test:hosts` (Astro 5.18.2, 6.4.8, and 7.3.2 on Node 24) or
+`npm run test:hosts` (Astro 5.18.2, 6.4.8, and 7.4.14 on Node 24) or
 `ASTRO_MAJOR=5|6|7 npm run test:host` for one major. Optional retained
 profiles use `ASTRO_MAJOR=5-min` or `5-locked`. The manifest in the
 runner pins each direct host dependency; npm installs with strict engine and
