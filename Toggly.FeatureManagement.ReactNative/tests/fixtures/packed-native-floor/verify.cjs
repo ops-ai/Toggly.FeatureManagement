@@ -2,11 +2,21 @@ const assert = require('node:assert/strict');
 const { createServer } = require('node:http');
 const { gunzipSync } = require('node:zlib');
 const { once } = require('node:events');
-const { TogglyService } = require('@ops-ai/react-native-toggly-core');
+const core = require('@ops-ai/react-native-toggly-core');
+const { TogglyService } = core;
 
 async function main() {
   assert.equal(typeof globalThis.document, 'undefined');
   assert.equal(typeof globalThis.window, 'undefined');
+  for (const name of [
+    'decodeStringValue',
+    'decodeNumberValue',
+    'decodeJsonValue',
+    'decodeDateTimeValue',
+    'valueTypeMatches',
+  ]) {
+    assert.equal(typeof core[name], 'function', `packed core must export ${name}`);
+  }
   const packets = [];
   const definitions = [];
   const owners = [];
@@ -15,6 +25,16 @@ async function main() {
       const url = new URL(request.url, 'http://loopback.invalid');
       definitions.push({url, headers: request.headers});
       response.writeHead(200, {'Content-Type':'application/json', ETag: url.searchParams.get('i') ?? 'legacy'});
+      if (url.pathname.includes('/typed/')) {
+        response.end(JSON.stringify({
+          title: { enabled: true, valueType: 'string', value: 'packed-hello' },
+          count: { enabled: true, valueType: 'number', value: 7 },
+          theme: { enabled: true, valueType: 'json', value: { color: 'green' } },
+          when: { enabled: true, valueType: 'datetime', value: '2026-12-23T15:00:00Z' },
+          off: { enabled: false, valueType: 'string', value: 'hidden' },
+        }));
+        return;
+      }
       response.end(JSON.stringify({on: url.searchParams.get('i') !== 'B'}));
       return;
     }
@@ -85,6 +105,30 @@ async function main() {
     assert.equal(definitions.length,8); assert.equal(packets.length,11);
     console.log('Packed native context: eight exact i/u envelopes, A/B/A/clear results and inherited-query controls passed.');
     console.log('Packed native CJS transport: gzip, plain background/final, payload/privacy, opt-out and terminal disposal passed (3 local packets).');
+
+    const typed = new TogglyService({
+      appKey: 'typed',
+      environment: 'Local',
+      baseURI: base + '/typed',
+      metricsBaseUrl: base,
+      refreshInterval: 0,
+      enableLiveUpdates: false,
+      enableVariants: false,
+      enableTelemetry: false,
+    });
+    owners.push(typed);
+    await typed.init();
+    for (const name of ['getStringValue', 'getNumberValue', 'getJsonValue', 'getDateTimeValue']) {
+      assert.equal(typeof typed[name], 'function', `packed TogglyService must expose ${name}`);
+    }
+    assert.equal(typed.getStringValue('title'), 'packed-hello');
+    assert.equal(typed.getNumberValue('count'), 7);
+    assert.deepEqual(typed.getJsonValue('theme'), { color: 'green' });
+    assert.deepEqual(typed.getDateTimeValue('when'), new Date('2026-12-23T15:00:00Z'));
+    assert.equal(typed.getStringValue('off'), null);
+    assert.equal(typed.getStringValue('missing'), null);
+    assert.equal(typed.getNumberValue('title'), null);
+    console.log('Packed native typed getters: exported decode helpers and real flag values through get*Value passed.');
   } finally {
     const errors=[];
     for(const owner of [client,...owners]) { try { owner?.dispose({flush:false}); } catch(error){errors.push(error)} }
