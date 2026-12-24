@@ -1,6 +1,6 @@
 # Toggly for NestJS
 
-HTTP integration for NestJS 10, 11, and 12 on Node >=22.12.0. `@ops-ai/toggly-nestjs` wraps `@ops-ai/toggly-node-core` 0.11.0+, sharing its evaluator, signed definitions, snapshots, streaming and telemetry.
+HTTP integration for NestJS 10, 11, and 12 on Node >=22.12.0. `@ops-ai/toggly-nestjs` wraps `@ops-ai/toggly-node-core` 0.11.0+ (0.15.0+ for typed flag value getters), sharing its evaluator, signed definitions, snapshots, streaming and telemetry.
 
 ## Supported host majors
 
@@ -117,6 +117,17 @@ const typed = await toggly.getVariantValue<Checkout>('checkout-flow', {}, isChec
 ```
 
 `getVariant(key, overrides?)` and `getVariantValue<T>(key, overrides?, isT?)` assign a variant catalog-locally from cached definitions — no server round trip — bound to the request's resolved evaluation context (same `overrides.context`/`entity`/`kind` shape as `isFeatureOn`). Allocation order is User → Group → Percentile → Default, matching `Microsoft.FeatureManagement`'s `AssignVariantAsync` bit-for-bit (percentile hashing included), verified against the shared `variant-allocator-corpus`. Both return `null` when the feature is unknown, disabled for this context, or has no variants configured. Typed `getVariantValue` soft-decodes with an optional runtime type guard (and re-exports `decodeVariantValue` for the same policy). `variantIgnoreCase` on the module config controls case sensitivity for user/group/percentile matching (defaults to `false`, matching MF's own default — this differs from Toggly's own `Targeting` filter, which defaults to case-insensitive).
+
+## Typed flag values (catalog-local, OPS-2102)
+
+```ts
+const theme = await toggly.getStringValue('theme'); // 'dark' | null
+const limit = await toggly.getNumberValue('limit'); // 42 | null
+const config = await toggly.getJsonValue('config'); // { retries: 3 } | null
+const launchAt = await toggly.getDateTimeValue('launch-at'); // Date | null
+```
+
+These read the flag's own catalog `value` / `configurationValue` (not a variant assignment). Soft-null when the feature is unknown, disabled for this context, unset, or the declared `valueType` mismatches. Requires `@ops-ai/toggly-node-core` `>=0.15.0`. Same `overrides` shape as `isFeatureOn`.
 
 ## Reliability, lifecycle and telemetry
 

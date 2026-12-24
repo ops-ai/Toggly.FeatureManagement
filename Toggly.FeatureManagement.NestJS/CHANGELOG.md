@@ -1,5 +1,17 @@
 ## Unreleased
 
+## 0.6.0
+
+2026-12-02
+
+### Changed
+
+- Widen `@ops-ai/toggly-node-core` dependency to `^0.11.0 || ^0.12.0 || ^0.13.0 || ^0.14.0 || ^0.15.0` so apps can resolve published 0.15.x without npm overrides while keeping 0.14.x consumers working for existing APIs.
+
+### Added
+
+- Request-scoped typed flag value getters on `TogglyService`: `getStringValue`, `getNumberValue`, `getJsonValue`, and `getDateTimeValue` — pure passthroughs to node-core 0.15+ (no behavior change to existing APIs). Calling these methods requires `@ops-ai/toggly-node-core` `>=0.15.0` at runtime.
+
 ## 0.5.3
 
 2026-11-18

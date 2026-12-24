@@ -270,6 +270,102 @@ describe('definitions-signed API contract evaluation (Nest public API)', () => {
   });
 });
 
+describe('typed flag value getters via Nest public API (node-core 0.15+)', () => {
+  const typedDefinitions = [
+    {
+      featureKey: 'theme',
+      filters: [{ name: 'AlwaysOn', parameters: {} }],
+      valueType: 'string',
+      value: 'dark',
+    },
+    {
+      featureKey: 'limit',
+      filters: [{ name: 'AlwaysOn', parameters: {} }],
+      valueType: 'number',
+      value: 42,
+    },
+    {
+      featureKey: 'config',
+      filters: [{ name: 'AlwaysOn', parameters: {} }],
+      valueType: 'json',
+      value: { retries: 3 },
+    },
+    {
+      featureKey: 'launch-at',
+      filters: [{ name: 'AlwaysOn', parameters: {} }],
+      valueType: 'datetime',
+      value: '2026-01-15T10:30:00Z',
+    },
+    {
+      featureKey: 'disabled-theme',
+      filters: [{ name: 'AlwaysOff', parameters: {} }],
+      valueType: 'string',
+      value: 'dark',
+    },
+    {
+      featureKey: 'mistyped',
+      filters: [{ name: 'AlwaysOn', parameters: {} }],
+      valueType: 'number',
+      value: 5,
+    },
+    {
+      featureKey: 'fallback-theme',
+      filters: [{ name: 'AlwaysOn', parameters: {} }],
+      valueType: 'string',
+      configurationValue: 'light',
+    },
+  ];
+
+  it('decodes catalog values through TogglyService against definitions-signed', async () => {
+    const definitions = await listenDefinitions(() => JSON.stringify({ defs: typedDefinitions }));
+    const mod = await moduleFor(definitions.baseUrl);
+    const bob = await serviceFor(mod, 'bob');
+
+    expect(definitions.lastUrl()).toBe('/definitions-signed/contract-app/Production');
+    await expect(bob.getStringValue('theme')).resolves.toBe('dark');
+    await expect(bob.getNumberValue('limit')).resolves.toBe(42);
+    await expect(bob.getJsonValue('config')).resolves.toEqual({ retries: 3 });
+
+    const launchAt = await bob.getDateTimeValue('launch-at');
+    expect(launchAt).toBeInstanceOf(Date);
+    expect(launchAt?.toISOString()).toBe('2026-01-15T10:30:00.000Z');
+
+    await expect(bob.getStringValue('fallback-theme')).resolves.toBe('light');
+    await expect(bob.getStringValue('disabled-theme')).resolves.toBeNull();
+    await expect(bob.getStringValue('mistyped')).resolves.toBeNull();
+    await expect(bob.getStringValue('missing')).resolves.toBeNull();
+  });
+
+  it('binds typed getters to the request evaluation context', async () => {
+    const definitions = await listenDefinitions(() =>
+      JSON.stringify({
+        defs: [
+          {
+            featureKey: 'theme',
+            filters: [
+              {
+                name: 'Targeting',
+                parameters: {
+                  'Audience.Users:0': 'alice',
+                  'Audience.DefaultRolloutPercentage': 0,
+                },
+              },
+            ],
+            valueType: 'string',
+            value: 'dark',
+          },
+        ],
+      }),
+    );
+    const mod = await moduleFor(definitions.baseUrl);
+    const alice = await serviceFor(mod, 'alice');
+    const bob = await serviceFor(mod, 'bob');
+
+    await expect(alice.getStringValue('theme')).resolves.toBe('dark');
+    await expect(bob.getStringValue('theme')).resolves.toBeNull();
+  });
+});
+
 describe('filter-parity fixtures via Nest public evaluation API', () => {
   const fixtures = loadNestFilterParityFixtures();
 

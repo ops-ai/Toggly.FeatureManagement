@@ -98,6 +98,63 @@ export class TogglyService {
     return decodeVariantValue(value, isT);
   }
 
+  /**
+   * Typed getter for the flag's own catalog `string` value (OPS-2102) —
+   * distinct from any assigned variant's `configurationValue`. Pure
+   * request-scoped passthrough to node-core (`>=0.15.0`). Soft-nulls when
+   * the feature is unknown, disabled, unset, or mistyped.
+   */
+  async getStringValue(key: string, overrides: EvaluationOverrides = {}): Promise<string | null> {
+    return this.provider.client.getStringValue(
+      key,
+      await this.evaluationContext(overrides),
+      overrides.entity,
+      overrides.kind,
+    );
+  }
+
+  /**
+   * Typed getter for the flag's own catalog `number` value (OPS-2102). Pure
+   * request-scoped passthrough to node-core (`>=0.15.0`). See
+   * {@link getStringValue}.
+   */
+  async getNumberValue(key: string, overrides: EvaluationOverrides = {}): Promise<number | null> {
+    return this.provider.client.getNumberValue(
+      key,
+      await this.evaluationContext(overrides),
+      overrides.entity,
+      overrides.kind,
+    );
+  }
+
+  /**
+   * Typed getter for the flag's own catalog `json` value (OPS-2102). Pure
+   * request-scoped passthrough to node-core (`>=0.15.0`). See
+   * {@link getStringValue}.
+   */
+  async getJsonValue(key: string, overrides: EvaluationOverrides = {}): Promise<unknown> {
+    return this.provider.client.getJsonValue(
+      key,
+      await this.evaluationContext(overrides),
+      overrides.entity,
+      overrides.kind,
+    );
+  }
+
+  /**
+   * Typed getter for the flag's own catalog `datetime` value, decoded to a
+   * `Date` (OPS-2102). Pure request-scoped passthrough to node-core
+   * (`>=0.15.0`). See {@link getStringValue}.
+   */
+  async getDateTimeValue(key: string, overrides: EvaluationOverrides = {}): Promise<Date | null> {
+    return this.provider.client.getDateTimeValue(
+      key,
+      await this.evaluationContext(overrides),
+      overrides.entity,
+      overrides.kind,
+    );
+  }
+
   /** Attribute usage to this request identity rather than the process identity. */
   async recordUsage(key: string, variant?: string): Promise<void> {
     this.provider.client.recordUsage(key, (await this.context()).identity, variant);
