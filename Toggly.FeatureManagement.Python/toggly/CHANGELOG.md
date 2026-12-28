@@ -1,5 +1,31 @@
 # Changelog
 
+## 1.4.0 - 2026-11-28
+
+### Added
+- Catalog `value_type` field on `FeatureDefinition` (wire `valueType`:
+  `"boolean" | "string" | "number" | "json" | "datetime"`) plus a flag-level
+  `value` (wire `value`, falling back to `configurationValue` for catalogs
+  that reuse the variant key). Legacy catalogs without `valueType` still
+  attempt the decode [OPS-2106].
+- Typed flag getters `get_string_value`, `get_number_value`,
+  `get_json_value`, and `get_datetime_value` on `TogglyClient` and
+  `AsyncTogglyClient`. Soft-null (return the optional `default`, `None` by
+  default) on a missing feature, a disabled flag, a declared `value_type`
+  mismatch, or a decode failure — never raise solely for shape mismatch and
+  never return a wrong-typed value. `get_datetime_value` parses ISO-8601
+  strings. New `toggly.feature_value_codec` module reuses the same soft-null
+  shape as the OPS-1365 variant value codecs [OPS-2106].
+
+## 1.3.4 - 2026-11-22
+
+### Fixed
+- Country and browser-language checks stay off when the request value is not
+  text, instead of raising. A numeric user id does not match a saved audience
+  name. Variant assignment treats a finite numeric id, including `0`, as its
+  decimal text for percentile hashing and skips a null group slot; a real
+  group beside that slot still matches. Booleans stay anonymous.
+
 ## 1.3.3 - 2026-11-04
 
 ### Fixed

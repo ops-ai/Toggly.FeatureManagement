@@ -12,6 +12,7 @@ import 'package:uuid/uuid.dart';
 import 'package:rxdart/rxdart.dart';
 
 import 'entity_gate.dart' as entity_gate;
+import 'feature_value_decode.dart';
 import 'services/system_metrics_collector.dart';
 import 'services/telemetry_reporter.dart';
 
@@ -337,7 +338,7 @@ class Toggly with WidgetsBindingObserver {
       );
       _startSystemMetrics(config);
     }
-    Toggly._groups = groups != null ? List<String>.from(groups) : [];
+    Toggly._groups = _copyGroups(groups);
     Toggly._claims = claims != null ? Map<String, String>.from(claims) : {};
     await checkAndClearFeatureFlagsCache();
     if (generation != _generation) {
@@ -426,6 +427,28 @@ class Toggly with WidgetsBindingObserver {
   static String? _normalizedToken(String? value) =>
       value == null || value.trim().isEmpty ? null : value.trim();
 
+  /// Copies group names. A cast list can contain a null slot; reading that
+  /// slot as [String] throws, so the slot is skipped and a real name beside
+  /// it is kept. Identity is [String], so a numeric user id cannot be passed.
+  static List<String> _copyGroups(List<String>? groups) {
+    if (groups == null) {
+      return <String>[];
+    }
+    final copy = <String>[];
+    for (var index = 0; index < groups.length; index++) {
+      Object? group;
+      try {
+        group = groups[index];
+      } on TypeError {
+        continue;
+      }
+      if (group is String) {
+        copy.add(group);
+      }
+    }
+    return copy;
+  }
+
   /// Sets an unique identifier to the current session. Useful in case of custom
   /// feature rollouts.
   ///
@@ -476,7 +499,7 @@ class Toggly with WidgetsBindingObserver {
       _instanceId = token;
     }
     if (groups != null) {
-      _groups = List.from(groups);
+      _groups = _copyGroups(groups);
       changed = true;
     }
     if (claims != null) {
@@ -1270,10 +1293,12 @@ class Toggly with WidgetsBindingObserver {
       );
     }
     final variant = raw['variant'];
+    final valueType = raw['valueType'];
     return VariantResult(
       enabled: raw['enabled'] == true,
       name: variant is String ? variant : null,
       configurationValue: raw['configurationValue'],
+      valueType: valueType is String ? valueType : null,
     );
   }
 
@@ -1365,6 +1390,76 @@ class Toggly with WidgetsBindingObserver {
     } catch (_) {
       return null;
     }
+  }
+
+  /// Resolves `(raw value, declared valueType)` for the typed getters, or null
+  /// when the feature is disabled, gated without a value, or valueless.
+  ///
+  /// - `enableVariants: true`: the assigned variant's `configurationValue`
+  ///   (as [getVariant]); a variant-less flag falls back to its envelope `value`.
+  /// - Otherwise: the evaluated boolean rail's `{enabled, valueType, value}`
+  ///   envelope. No variants required.
+  static Future<({dynamic raw, String? valueType})?> _resolveFlagValue(
+      String featureKey) async {
+    if (Toggly._config.enableVariants) {
+      final r = await getVariant(featureKey);
+      if (!r.enabled) return null;
+      if (r.name != null || r.configurationValue != null) {
+        return (raw: r.configurationValue, valueType: r.valueType);
+      }
+      final def = _inMemoryVariantDefs?[featureKey];
+      final value = def is Map ? def['value'] : null;
+      return value == null ? null : (raw: value, valueType: r.valueType);
+    }
+    if (!await isFeatureOn(featureKey)) return null;
+    final envelope = _inMemoryDefinitions?[featureKey];
+    if (envelope is! EvaluatedEnvelope || envelope.value == null) return null;
+    return (raw: envelope.value, valueType: envelope.valueType);
+  }
+
+  /// Returns the flag's value decoded as a [String], soft-nulling when the
+  /// feature is disabled, the declared `valueType` disagrees, or the value is
+  /// not a string.
+  ///
+  /// Reads the evaluated envelope `value` without `enableVariants`; with it,
+  /// reads the assigned variant's `configurationValue`.
+  static Future<String?> getStringValue(String featureKey) async {
+    final r = await _resolveFlagValue(featureKey);
+    if (r == null) return null;
+    return decodeStringValue(r.raw, r.valueType);
+  }
+
+  /// Returns the flag's value decoded as a [num], soft-nulling when the
+  /// feature is disabled, the declared `valueType` disagrees, or the value
+  /// cannot be parsed as a number. See [getStringValue] for rail resolution.
+  static Future<num?> getNumberValue(String featureKey) async {
+    final r = await _resolveFlagValue(featureKey);
+    if (r == null) return null;
+    return decodeNumberValue(r.raw, r.valueType);
+  }
+
+  /// Returns the flag's value as JSON, soft-nulling when the feature is
+  /// disabled or the declared `valueType` disagrees. When [fromJson] is
+  /// provided, soft-decodes a map payload through it; returns null when the
+  /// payload is not a map or [fromJson] throws. See [getStringValue] for rail
+  /// resolution.
+  static Future<T?> getJsonValue<T>(
+    String featureKey, [
+    T Function(Map<String, dynamic>)? fromJson,
+  ]) async {
+    final r = await _resolveFlagValue(featureKey);
+    if (r == null) return null;
+    return decodeJsonValue<T>(r.raw, r.valueType, fromJson);
+  }
+
+  /// Returns the flag's value decoded as a [DateTime] (ISO-8601 wire string),
+  /// soft-nulling when the feature is disabled, the declared `valueType`
+  /// disagrees, or the value cannot be parsed. See [getStringValue] for rail
+  /// resolution.
+  static Future<DateTime?> getDateTimeValue(String featureKey) async {
+    final r = await _resolveFlagValue(featureKey);
+    if (r == null) return null;
+    return decodeDateTimeValue(r.raw, r.valueType);
   }
 
   /// Records explicit use of a feature without evaluating it.

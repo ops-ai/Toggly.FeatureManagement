@@ -176,8 +176,14 @@ func parseDefinitionValue(_ value: Any) -> EvaluatedDefinition {
     if let flag = value as? Bool {
         return .boolean(flag)
     }
-    if let obj = value as? [String: Any], let gate = parseEntityGate(obj) {
-        return .gate(gate)
+    if let obj = value as? [String: Any] {
+        if let gate = parseEntityGate(obj) {
+            return .gate(gate)
+        }
+        // OPS-2102 evaluated envelope `{ enabled, valueType?, value? }`: the boolean rail is `enabled`.
+        if let enabled = obj["enabled"] as? Bool {
+            return .boolean(enabled)
+        }
     }
     return .boolean(false)
 }

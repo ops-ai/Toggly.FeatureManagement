@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.5.0] - 2026-11-28
+
+### Added
+
+- Optional `valueType`, `value`, `variant`, and `configurationValue` on
+  evaluated-signed envelopes for first-class typed flag getters [OPS-2102].
+
+### Fixed
+
+- Entity gate comparisons with a non-string operator or property fail closed.
+  Numeric and boolean rule values compare as their text form. Other
+  non-string values fail closed [OPS-2093].
+
 ## [1.4.7] - 2026-11-05
 
 ### Fixed

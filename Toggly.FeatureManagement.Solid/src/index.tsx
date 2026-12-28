@@ -1,3 +1,4 @@
+import { bindClient, createHooks, type TogglySession } from './bindings.js';
 import { isServer } from 'solid-js/web';
 import type { TogglySnapshot } from './snapshot.js';
 export type { TogglySnapshot } from './snapshot.js';
@@ -25,33 +26,12 @@ import {
   type TogglyClient,
   type TogglyEntityContext,
   type TogglyOptions,
-  type VariantResult,
 } from './client.js';
 export * from './client.js';
 export type { FeatureUsageScope } from '@ops-ai/toggly-client-telemetry';
 
-export interface Toggly {
-  client: TogglyClient;
-  recordUsage: TogglyClient['recordUsage'];
-  use: TogglyClient['use'];
-  recordView: TogglyClient['recordView'];
-  incrementCounter: TogglyClient['incrementCounter'];
-  setGauge: TogglyClient['setGauge'];
-  flushTelemetry: TogglyClient['flushTelemetry'];
-  hydrate(snapshot: TogglySnapshot): void;
-  flags: Accessor<EvaluatedDefinitions>;
-  loading: Accessor<boolean>;
-  error: Accessor<Error | undefined>;
+export interface Toggly extends TogglySession {
   resource: Resource<EvaluatedDefinitions>;
-  evaluate: (
-    keys: readonly string[],
-    requirement?: 'all' | 'any',
-    negate?: boolean,
-    entity?: TogglyEntityContext,
-  ) => boolean;
-  /** Requires {@link TogglyOptions.enableVariants}. Null when off/disabled/missing. */
-  getVariant: (featureKey: string) => VariantResult | null;
-  getVariantValue: <T = unknown>(featureKey: string, isT?: (v: unknown) => v is T) => T | null;
 }
 
 const retiredClients = new WeakSet<TogglyClient>();
@@ -110,38 +90,14 @@ export function createToggly(
     setStarted(!initialSnapshot && !isServer);
   }
   return {
-    client: created,
-    recordUsage: created.recordUsage,
-    use: created.use,
-    recordView: created.recordView,
-    incrementCounter: created.incrementCounter,
-    setGauge: created.setGauge,
-    flushTelemetry: created.flushTelemetry,
     resource,
-    hydrate(snapshot) {
+    ...bindClient(created, state, definitions, (snapshot) => {
       if (retired) return;
       created.hydrate(snapshot);
       mutate(created.flags());
       // Fire-and-forget resource refetch; void marks the promise ignored (S9383).
       if (mounted) void refetch(); // NOSONAR typescript:S3735
-    },
-    flags: definitions,
-    loading: () => state().loading,
-    error: () => state().error,
-    evaluate(keys, requirement, negate, entity) {
-      definitions();
-      return created.evaluate(keys, requirement, negate, entity);
-    },
-    getVariant(featureKey) {
-      definitions();
-      return created.getVariant(featureKey);
-    },
-    getVariantValue(featureKey, isT) {
-      definitions();
-      return isT === undefined
-        ? created.getVariantValue(featureKey)
-        : created.getVariantValue(featureKey, isT);
-    },
+    }),
   };
 }
 const Context = createContext<Toggly>();
@@ -172,29 +128,7 @@ export function useToggly(): Toggly {
   if (!value) throw new Error('useToggly requires TogglyProvider');
   return value;
 }
-/** Return a reactive decision, evaluating the current entity at each read. */
-export function useFeatureFlag(
-  key: string | Accessor<string>,
-  entity?: Accessor<TogglyEntityContext | undefined>,
-): Accessor<boolean> {
-  const toggly = useToggly();
-  return createMemo(() =>
-    toggly.evaluate([typeof key === 'function' ? key() : key], 'all', false, entity?.()),
-  );
-}
-/** Observe the current public evaluated definitions without flattening entity rules. */
-export function useFeatureFlags(): Accessor<EvaluatedDefinitions> {
-  return useToggly().flags;
-}
-/**
- * Reactive variant assignment for a feature (requires `enableVariants` in
- * {@link TogglyOptions}). Null when variants are disabled, the feature is off,
- * or no variant is assigned.
- */
-export function useVariant(key: string | Accessor<string>): Accessor<VariantResult | null> {
-  const toggly = useToggly();
-  return createMemo(() => toggly.getVariant(typeof key === 'function' ? key() : key));
-}
+export const { useFeatureFlag, useFeatureFlags, useVariant } = createHooks(useToggly);
 export interface FeatureProps {
   feature: string | readonly string[];
   requirement?: 'all' | 'any';
