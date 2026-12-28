@@ -9,9 +9,10 @@ import java.time.Duration;
 /**
  * Redis snapshot cache adapter for Jedis 8 hosts.
  *
- * <p>This artifact resolves Jedis {@code 8.1.0} and reuses the retained adapter's
- * storage key and snapshot serialization format. Use this class when an application
- * has selected Jedis 8. Use {@code toggly-cache-redis} and
+ * <p>This artifact resolves Jedis {@code 8.0.2} (published floor) and reuses the
+ * retained adapter's storage key and snapshot serialization format. Host fixtures
+ * prove forward compatibility on newer Jedis 8.x patches. Use this class when an
+ * application has selected Jedis 8. Use {@code toggly-cache-redis} and
  * {@code io.toggly.cache.redis.RedisCachingSnapshotProvider} for the retained Jedis
  * 5.1 line. Do not add both Toggly Redis adapter artifacts to the same application.</p>
  */
