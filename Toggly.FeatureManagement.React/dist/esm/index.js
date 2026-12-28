@@ -1,5 +1,5 @@
 import React, { createContext, useState, useEffect, useContext, useRef, useMemo, useCallback } from 'react';
-import { createTelemetryReporter } from '@ops-ai/toggly-client-telemetry';
+import { createTelemetryReporter, runFeatureUsageScope } from '@ops-ai/toggly-client-telemetry';
 import { attachBrowserLifecycle } from '@ops-ai/toggly-client-telemetry/browser';
 import { InMemoryJwksCache, resolveEvaluatedFetchErrorState, asVariantDefsRecord, fetchEvaluatedSignedDefinitions } from '@ops-ai/toggly-signed-defs';
 import { jsx, Fragment } from 'react/jsx-runtime';
@@ -57,7 +57,7 @@ function __awaiter(thisArg, _arguments, P, generator) {
         function fulfilled(value) { try { step(generator.next(value)); } catch (e) { reject(e); } }
         function rejected(value) { try { step(generator["throw"](value)); } catch (e) { reject(e); } }
         function step(result) { result.done ? resolve(result.value) : adopt(result.value).then(fulfilled, rejected); }
-        step((generator = generator.apply(thisArg, _arguments || [])).next());
+        step((generator = generator.apply(thisArg, [])).next());
     });
 }
 
@@ -90,7 +90,7 @@ function __generator(thisArg, body) {
 }
 
 function __spreadArray(to, from, pack) {
-    if (pack || arguments.length === 2) for (var i = 0, l = from.length, ar; i < l; i++) {
+    for (var i = 0, l = from.length, ar; i < l; i++) {
         if (ar || !(i in from)) {
             if (!ar) ar = Array.prototype.slice.call(from, 0, i);
             ar[i] = from[i];
@@ -103,605 +103,689 @@ var dist = {};
 
 var evaluationContext = {};
 
-(function (exports) {
-	Object.defineProperty(exports, "__esModule", { value: true });
-	exports.MAX_EVALUATION_CLAIMS = void 0;
-	exports.normalizeEvaluationClaims = normalizeEvaluationClaims;
-	exports.buildEvaluatedSignedUrl = buildEvaluatedSignedUrl;
-	exports.appendEvaluationContext = appendEvaluationContext;
-	exports.evaluationContextCacheKey = evaluationContextCacheKey;
-	/** Maximum claim entries sent or honored on evaluated-signed requests (worker enforces the same cap). */
-	exports.MAX_EVALUATION_CLAIMS = 20;
-	/**
-	 * Returns up to {@link MAX_EVALUATION_CLAIMS} claims, sorted by type for stable URLs and cache keys.
-	 * Extra entries are dropped deterministically (alphabetically last types first).
-	 */
-	function normalizeEvaluationClaims(claims) {
-	    if (!claims) {
-	        return undefined;
-	    }
-	    const entries = Object.entries(claims)
-	        .filter(([type, value]) => type && value !== undefined && value !== null && String(value).length > 0)
-	        .sort(([a], [b]) => a.localeCompare(b));
-	    if (entries.length === 0) {
-	        return undefined;
-	    }
-	    return Object.fromEntries(entries.slice(0, exports.MAX_EVALUATION_CLAIMS));
-	}
-	/** Build an evaluated-signed (or variants-signed) definitions URL with evaluation context. */
-	function buildEvaluatedSignedUrl(baseURI, appKey, environment, context, variants) {
-	    const base = baseURI.replace(/\/$/, '');
-	    const path = variants ? 'evaluated-variants-signed' : 'evaluated-signed';
-	    const url = new URL(`${base}/${path}/${appKey}/${environment}`);
-	    appendEvaluationContext(url, context, variants ? 'variants' : 'evaluated');
-	    return url.toString();
-	}
-	/**
-	 * Append identity, groups, and claims to an evaluated-signed fetch URL.
-	 *
-	 * Contract (Definitions worker):
-	 * - evaluated mode: `?u=` for identity
-	 * - variants mode: `?userId=` for identity
-	 * - groups: repeatable `g` query params
-	 * - claims: `claim.{type}={value}` per claim entry (max {@link MAX_EVALUATION_CLAIMS})
-	 */
-	function appendEvaluationContext(url, context, mode = 'evaluated') {
-	    if (!context) {
-	        return;
-	    }
-	    if (context.identity) {
-	        if (mode === 'variants') {
-	            url.searchParams.set('userId', context.identity);
-	        }
-	        else {
-	            url.searchParams.set('u', context.identity);
-	        }
-	    }
-	    if (context.groups) {
-	        for (const group of context.groups) {
-	            const trimmed = group.trim();
-	            if (trimmed) {
-	                url.searchParams.append('g', trimmed);
-	            }
-	        }
-	    }
-	    const claims = normalizeEvaluationClaims(context.claims);
-	    if (claims) {
-	        for (const [claimType, claimValue] of Object.entries(claims)) {
-	            url.searchParams.set(`claim.${claimType}`, String(claimValue));
-	        }
-	    }
-	}
-	/**
-	 * Stable cache key segment for evaluation context (identity + groups + claims).
-	 */
-	function evaluationContextCacheKey(context) {
-	    if (!context) {
-	        return '';
-	    }
-	    const parts = [];
-	    if (context.identity) {
-	        parts.push(`u:${context.identity}`);
-	    }
-	    if (context.groups?.length) {
-	        parts.push(`g:${[...context.groups].sort().join(',')}`);
-	    }
-	    if (context.claims && Object.keys(context.claims).length > 0) {
-	        const normalized = normalizeEvaluationClaims(context.claims);
-	        if (normalized) {
-	            const claimPairs = Object.entries(normalized)
-	                .sort(([a], [b]) => a.localeCompare(b))
-	                .map(([k, v]) => `${k}=${v}`);
-	            parts.push(`c:${claimPairs.join('&')}`);
-	        }
-	    }
-	    return parts.join('|');
-	}
-} (evaluationContext));
+var hasRequiredEvaluationContext;
+
+function requireEvaluationContext () {
+	if (hasRequiredEvaluationContext) return evaluationContext;
+	hasRequiredEvaluationContext = 1;
+	(function (exports) {
+		Object.defineProperty(exports, "__esModule", { value: true });
+		exports.MAX_EVALUATION_CLAIMS = void 0;
+		exports.normalizeEvaluationClaims = normalizeEvaluationClaims;
+		exports.buildEvaluatedSignedUrl = buildEvaluatedSignedUrl;
+		exports.appendEvaluationContext = appendEvaluationContext;
+		exports.evaluationContextCacheKey = evaluationContextCacheKey;
+		/** Maximum claim entries sent or honored on evaluated-signed requests (worker enforces the same cap). */
+		exports.MAX_EVALUATION_CLAIMS = 20;
+		/**
+		 * Produces a stable English alphabetical order without relying on the host
+		 * default locale.
+		 * Unicode strings which collate equally use their ordinal representation as a
+		 * deterministic tie-breaker so their input order never changes a cache key.
+		 */
+		function compareEvaluationContextKeys(a, b) {
+		    const collated = a.localeCompare(b, 'en');
+		    if (collated !== 0 || a === b) {
+		        return collated;
+		    }
+		    return a < b ? -1 : 1;
+		}
+		/**
+		 * Returns up to {@link MAX_EVALUATION_CLAIMS} claims, sorted by type for stable URLs and cache keys.
+		 * Extra entries are dropped deterministically (alphabetically last types first).
+		 */
+		function normalizeEvaluationClaims(claims) {
+		    if (!claims) {
+		        return undefined;
+		    }
+		    const entries = Object.entries(claims)
+		        .filter(([type, value]) => type && value !== undefined && value !== null && String(value).length > 0)
+		        .sort(([a], [b]) => compareEvaluationContextKeys(a, b));
+		    if (entries.length === 0) {
+		        return undefined;
+		    }
+		    return Object.fromEntries(entries.slice(0, exports.MAX_EVALUATION_CLAIMS));
+		}
+		/** Build an evaluated-signed (or variants-signed) definitions URL with evaluation context. */
+		function buildEvaluatedSignedUrl(baseURI, appKey, environment, context, variants) {
+		    const base = baseURI.replace(/\/$/, '');
+		    const path = variants ? 'evaluated-variants-signed' : 'evaluated-signed';
+		    const url = new URL(`${base}/${path}/${appKey}/${environment}`);
+		    appendEvaluationContext(url, context, variants ? 'variants' : 'evaluated');
+		    return url.toString();
+		}
+		/**
+		 * Append identity, groups, and claims to an evaluated-signed fetch URL.
+		 *
+		 * Contract (Definitions worker):
+		 * - evaluated mode: `?u=` for identity
+		 * - variants mode: `?userId=` for identity
+		 * - groups: repeatable `g` query params
+		 * - claims: `claim.{type}={value}` per claim entry (max {@link MAX_EVALUATION_CLAIMS})
+		 */
+		function appendEvaluationContext(url, context, mode = 'evaluated') {
+		    if (!context) {
+		        return;
+		    }
+		    if (context.identity) {
+		        if (mode === 'variants') {
+		            url.searchParams.set('userId', context.identity);
+		        }
+		        else {
+		            url.searchParams.set('u', context.identity);
+		        }
+		    }
+		    if (context.groups) {
+		        for (const group of context.groups) {
+		            const trimmed = group.trim();
+		            if (trimmed) {
+		                url.searchParams.append('g', trimmed);
+		            }
+		        }
+		    }
+		    const claims = normalizeEvaluationClaims(context.claims);
+		    if (claims) {
+		        for (const [claimType, claimValue] of Object.entries(claims)) {
+		            url.searchParams.set(`claim.${claimType}`, String(claimValue));
+		        }
+		    }
+		}
+		/**
+		 * Stable cache key segment for evaluation context (identity + groups + claims).
+		 */
+		function evaluationContextCacheKey(context) {
+		    if (!context) {
+		        return '';
+		    }
+		    const parts = [];
+		    if (context.identity) {
+		        parts.push(`u:${context.identity}`);
+		    }
+		    if (context.groups?.length) {
+		        parts.push(`g:${[...context.groups].sort(compareEvaluationContextKeys).join(',')}`);
+		    }
+		    if (context.claims && Object.keys(context.claims).length > 0) {
+		        const normalized = normalizeEvaluationClaims(context.claims);
+		        if (normalized) {
+		            const claimPairs = Object.entries(normalized)
+		                .sort(([a], [b]) => compareEvaluationContextKeys(a, b))
+		                .map(([k, v]) => `${k}=${v}`);
+		            parts.push(`c:${claimPairs.join('&')}`);
+		        }
+		    }
+		    return parts.join('|');
+		}
+	} (evaluationContext));
+	return evaluationContext;
+}
 
 var setEvaluationContext = {};
 
-Object.defineProperty(setEvaluationContext, "__esModule", { value: true });
-setEvaluationContext.bindEvaluationContextChangeState = bindEvaluationContextChangeState;
-setEvaluationContext.bindTogglyServiceContextState = bindTogglyServiceContextState;
-setEvaluationContext.setBrowserSdkEvaluationContext = setBrowserSdkEvaluationContext;
-setEvaluationContext.setEvaluationContextSafely = setEvaluationContextSafely;
-function bindEvaluationContextChangeState(bindings) {
-    return {
-        readState: () => ({
-            identity: bindings.identity.get(),
-            groups: [...bindings.groups.get()],
-            claims: { ...bindings.claims.get() },
-            features: bindings.features.get(),
-            variants: bindings.variants.get(),
-        }),
-        writeState: (state) => {
-            bindings.identity.set(state.identity);
-            bindings.groups.set([...state.groups]);
-            bindings.claims.set({ ...state.claims });
-            bindings.features.set(state.features);
-            bindings.variants.set(state.variants);
-        },
-    };
-}
-function bindTogglyServiceContextState(host) {
-    return bindEvaluationContextChangeState({
-        identity: {
-            get: () => host._config.identity,
-            set: (value) => {
-                host._config.identity = value;
-            },
-        },
-        groups: {
-            get: () => host._groups,
-            set: (value) => {
-                host._groups = value;
-            },
-        },
-        claims: {
-            get: () => host._claims,
-            set: (value) => {
-                host._claims = value;
-            },
-        },
-        features: {
-            get: () => host._features,
-            set: (value) => {
-                host._features = value;
-            },
-        },
-        variants: {
-            get: () => host._variants,
-            set: (value) => {
-                host._variants = value;
-            },
-        },
-    });
-}
-async function setBrowserSdkEvaluationContext(host, context, featureDefaults, runner) {
-    return setEvaluationContextSafely(context, featureDefaults, {
-        ...bindTogglyServiceContextState(host),
-        notifyRefresh: () => runner.notifyFeaturesRefresh(),
-        refreshStrict: () => runner.loadFeaturesStrict(),
-    });
-}
-/**
- * Withhold prior evaluated state, apply partial context updates, and refresh under
- * strict mode. Restores the prior snapshot when refresh fails.
- */
-async function setEvaluationContextSafely(context, featureDefaults, options) {
-    const previous = options.readState();
-    const withheld = {
-        ...previous,
-        features: { ...featureDefaults },
-        variants: null,
-    };
-    options.writeState(withheld);
-    options.notifyRefresh();
-    const next = {
-        ...withheld,
-    };
-    if (context.identity !== undefined) {
-        next.identity = context.identity || undefined;
-    }
-    if (context.groups !== undefined) {
-        next.groups = [...context.groups];
-    }
-    if (context.claims !== undefined) {
-        next.claims = { ...context.claims };
-    }
-    options.writeState(next);
-    try {
-        await options.refreshStrict();
-    }
-    catch (error) {
-        options.writeState(previous);
-        options.notifyRefresh();
-        throw error;
-    }
+var hasRequiredSetEvaluationContext;
+
+function requireSetEvaluationContext () {
+	if (hasRequiredSetEvaluationContext) return setEvaluationContext;
+	hasRequiredSetEvaluationContext = 1;
+	Object.defineProperty(setEvaluationContext, "__esModule", { value: true });
+	setEvaluationContext.bindEvaluationContextChangeState = bindEvaluationContextChangeState;
+	setEvaluationContext.bindTogglyServiceContextState = bindTogglyServiceContextState;
+	setEvaluationContext.setBrowserSdkEvaluationContext = setBrowserSdkEvaluationContext;
+	setEvaluationContext.setEvaluationContextSafely = setEvaluationContextSafely;
+	function bindEvaluationContextChangeState(bindings) {
+	    return {
+	        readState: () => ({
+	            identity: bindings.identity.get(),
+	            groups: [...bindings.groups.get()],
+	            claims: { ...bindings.claims.get() },
+	            features: bindings.features.get(),
+	            variants: bindings.variants.get(),
+	        }),
+	        writeState: (state) => {
+	            bindings.identity.set(state.identity);
+	            bindings.groups.set([...state.groups]);
+	            bindings.claims.set({ ...state.claims });
+	            bindings.features.set(state.features);
+	            bindings.variants.set(state.variants);
+	        },
+	    };
+	}
+	function bindTogglyServiceContextState(host) {
+	    return bindEvaluationContextChangeState({
+	        identity: {
+	            get: () => host._config.identity,
+	            set: (value) => {
+	                host._config.identity = value;
+	            },
+	        },
+	        groups: {
+	            get: () => host._groups,
+	            set: (value) => {
+	                host._groups = value;
+	            },
+	        },
+	        claims: {
+	            get: () => host._claims,
+	            set: (value) => {
+	                host._claims = value;
+	            },
+	        },
+	        features: {
+	            get: () => host._features,
+	            set: (value) => {
+	                host._features = value;
+	            },
+	        },
+	        variants: {
+	            get: () => host._variants,
+	            set: (value) => {
+	                host._variants = value;
+	            },
+	        },
+	    });
+	}
+	async function setBrowserSdkEvaluationContext(host, context, featureDefaults, runner) {
+	    return setEvaluationContextSafely(context, featureDefaults, {
+	        ...bindTogglyServiceContextState(host),
+	        notifyRefresh: () => runner.notifyFeaturesRefresh(),
+	        refreshStrict: () => runner.loadFeaturesStrict(),
+	    });
+	}
+	/**
+	 * Withhold prior evaluated state, apply partial context updates, and refresh under
+	 * strict mode. Restores the prior snapshot when refresh fails.
+	 */
+	async function setEvaluationContextSafely(context, featureDefaults, options) {
+	    const previous = options.readState();
+	    const withheld = {
+	        ...previous,
+	        features: { ...featureDefaults },
+	        variants: null,
+	    };
+	    options.writeState(withheld);
+	    options.notifyRefresh();
+	    const next = {
+	        ...withheld,
+	    };
+	    if (context.identity !== undefined) {
+	        next.identity = context.identity || undefined;
+	    }
+	    if (context.groups !== undefined) {
+	        next.groups = [...context.groups];
+	    }
+	    if (context.claims !== undefined) {
+	        next.claims = { ...context.claims };
+	    }
+	    options.writeState(next);
+	    try {
+	        await options.refreshStrict();
+	    }
+	    catch (error) {
+	        options.writeState(previous);
+	        options.notifyRefresh();
+	        throw error;
+	    }
+	}
+	return setEvaluationContext;
 }
 
 var cacheLru = {};
 
-Object.defineProperty(cacheLru, "__esModule", { value: true });
-cacheLru.emptyCacheLruIndex = emptyCacheLruIndex;
-cacheLru.parseCacheLruIndex = parseCacheLruIndex;
-cacheLru.serializeCacheLruIndex = serializeCacheLruIndex;
-cacheLru.touchCacheLruKey = touchCacheLruKey;
-cacheLru.removeCacheLruKeys = removeCacheLruKeys;
-cacheLru.selectCacheLruKeysToEvict = selectCacheLruKeysToEvict;
-cacheLru.isCacheLruEnabled = isCacheLruEnabled;
-function emptyCacheLruIndex() {
-    return { entries: {} };
-}
-function parseCacheLruIndex(raw) {
-    if (!raw) {
-        return emptyCacheLruIndex();
-    }
-    try {
-        const parsed = JSON.parse(raw);
-        if (!parsed || typeof parsed !== 'object' || typeof parsed.entries !== 'object' || !parsed.entries) {
-            return emptyCacheLruIndex();
-        }
-        const entries = {};
-        for (const [key, value] of Object.entries(parsed.entries)) {
-            if (!value || typeof value !== 'object') {
-                continue;
-            }
-            const lastAccessed = value.lastAccessed;
-            if (typeof lastAccessed === 'number' && Number.isFinite(lastAccessed)) {
-                entries[key] = { lastAccessed };
-            }
-        }
-        return { entries };
-    }
-    catch {
-        return emptyCacheLruIndex();
-    }
-}
-function serializeCacheLruIndex(index) {
-    return JSON.stringify({ entries: index.entries });
-}
-function touchCacheLruKey(index, key, now = Date.now()) {
-    return {
-        entries: {
-            ...index.entries,
-            [key]: { lastAccessed: now },
-        },
-    };
-}
-function removeCacheLruKeys(index, keys) {
-    const entries = { ...index.entries };
-    for (const key of keys) {
-        delete entries[key];
-    }
-    return { entries };
-}
-function protectedKeySet(options) {
-    const keys = new Set();
-    if (options?.protectKey) {
-        keys.add(options.protectKey);
-    }
-    if (options?.protectKeys) {
-        for (const key of options.protectKeys) {
-            if (key) {
-                keys.add(key);
-            }
-        }
-    }
-    return keys;
-}
-/**
- * Oldest keys to remove so the index length is at most `maxKeys`.
- *
- * Skips keys in `protectKeys` / `protectKey` (typically the key(s) just written
- * for the same evaluation context — e.g. flags + variants siblings).
- */
-function selectCacheLruKeysToEvict(index, maxKeys, options) {
-    if (!Number.isFinite(maxKeys) || maxKeys <= 0) {
-        return [];
-    }
-    const limit = Math.floor(maxKeys);
-    if (limit <= 0) {
-        return [];
-    }
-    const keys = Object.keys(index.entries);
-    const over = keys.length - limit;
-    if (over <= 0) {
-        return [];
-    }
-    const protectedKeys = protectedKeySet(options);
-    const sorted = keys
-        .slice()
-        .sort((a, b) => (index.entries[a].lastAccessed - index.entries[b].lastAccessed) || a.localeCompare(b));
-    const toEvict = [];
-    for (const key of sorted) {
-        if (toEvict.length >= over) {
-            break;
-        }
-        if (protectedKeys.has(key)) {
-            continue;
-        }
-        toEvict.push(key);
-    }
-    return toEvict;
-}
-/** True when a positive finite max is configured. */
-function isCacheLruEnabled(maxCacheKeys) {
-    return typeof maxCacheKeys === 'number' && Number.isFinite(maxCacheKeys) && maxCacheKeys > 0;
+var hasRequiredCacheLru;
+
+function requireCacheLru () {
+	if (hasRequiredCacheLru) return cacheLru;
+	hasRequiredCacheLru = 1;
+	Object.defineProperty(cacheLru, "__esModule", { value: true });
+	cacheLru.emptyCacheLruIndex = emptyCacheLruIndex;
+	cacheLru.parseCacheLruIndex = parseCacheLruIndex;
+	cacheLru.serializeCacheLruIndex = serializeCacheLruIndex;
+	cacheLru.touchCacheLruKey = touchCacheLruKey;
+	cacheLru.removeCacheLruKeys = removeCacheLruKeys;
+	cacheLru.selectCacheLruKeysToEvict = selectCacheLruKeysToEvict;
+	cacheLru.isCacheLruEnabled = isCacheLruEnabled;
+	function emptyCacheLruIndex() {
+	    return { entries: {} };
+	}
+	function parseCacheLruIndex(raw) {
+	    if (!raw) {
+	        return emptyCacheLruIndex();
+	    }
+	    try {
+	        const parsed = JSON.parse(raw);
+	        if (!parsed || typeof parsed !== 'object' || typeof parsed.entries !== 'object' || !parsed.entries) {
+	            return emptyCacheLruIndex();
+	        }
+	        const entries = {};
+	        for (const [key, value] of Object.entries(parsed.entries)) {
+	            if (!value || typeof value !== 'object') {
+	                continue;
+	            }
+	            const lastAccessed = value.lastAccessed;
+	            if (typeof lastAccessed === 'number' && Number.isFinite(lastAccessed)) {
+	                entries[key] = { lastAccessed };
+	            }
+	        }
+	        return { entries };
+	    }
+	    catch {
+	        return emptyCacheLruIndex();
+	    }
+	}
+	function serializeCacheLruIndex(index) {
+	    return JSON.stringify({ entries: index.entries });
+	}
+	function touchCacheLruKey(index, key, now = Date.now()) {
+	    return {
+	        entries: {
+	            ...index.entries,
+	            [key]: { lastAccessed: now },
+	        },
+	    };
+	}
+	function removeCacheLruKeys(index, keys) {
+	    const entries = { ...index.entries };
+	    for (const key of keys) {
+	        delete entries[key];
+	    }
+	    return { entries };
+	}
+	function protectedKeySet(options) {
+	    const keys = new Set();
+	    if (options?.protectKey) {
+	        keys.add(options.protectKey);
+	    }
+	    if (options?.protectKeys) {
+	        for (const key of options.protectKeys) {
+	            if (key) {
+	                keys.add(key);
+	            }
+	        }
+	    }
+	    return keys;
+	}
+	/**
+	 * Oldest keys to remove so the index length is at most `maxKeys`.
+	 *
+	 * Skips keys in `protectKeys` / `protectKey` (typically the key(s) just written
+	 * for the same evaluation context — e.g. flags + variants siblings).
+	 */
+	function selectCacheLruKeysToEvict(index, maxKeys, options) {
+	    if (!Number.isFinite(maxKeys) || maxKeys <= 0) {
+	        return [];
+	    }
+	    const limit = Math.floor(maxKeys);
+	    if (limit <= 0) {
+	        return [];
+	    }
+	    const keys = Object.keys(index.entries);
+	    const over = keys.length - limit;
+	    if (over <= 0) {
+	        return [];
+	    }
+	    const protectedKeys = protectedKeySet(options);
+	    const sorted = keys
+	        .slice()
+	        .sort((a, b) => (index.entries[a].lastAccessed - index.entries[b].lastAccessed) || a.localeCompare(b));
+	    const toEvict = [];
+	    for (const key of sorted) {
+	        if (toEvict.length >= over) {
+	            break;
+	        }
+	        if (protectedKeys.has(key)) {
+	            continue;
+	        }
+	        toEvict.push(key);
+	    }
+	    return toEvict;
+	}
+	/** True when a positive finite max is configured. */
+	function isCacheLruEnabled(maxCacheKeys) {
+	    return typeof maxCacheKeys === 'number' && Number.isFinite(maxCacheKeys) && maxCacheKeys > 0;
+	}
+	return cacheLru;
 }
 
 var serializeForInlineScript = {};
 
-Object.defineProperty(serializeForInlineScript, "__esModule", { value: true });
-serializeForInlineScript.serializeJsonForInlineScript = serializeJsonForInlineScript;
-/**
- * Serialize a value as JSON safe for embedding inside an inline `<script>` tag.
- *
- * `JSON.stringify` does not escape the `</script` sequence. Without this
- * replacement, attacker-influenced strings (e.g. identity, flag keys) can
- * break out of the script element. Matches the Cloudflare edge rewriter.
- */
-function serializeJsonForInlineScript(value) {
-    return JSON.stringify(value).replace(/<\/script/gi, '<\\/script');
+var hasRequiredSerializeForInlineScript;
+
+function requireSerializeForInlineScript () {
+	if (hasRequiredSerializeForInlineScript) return serializeForInlineScript;
+	hasRequiredSerializeForInlineScript = 1;
+	Object.defineProperty(serializeForInlineScript, "__esModule", { value: true });
+	serializeForInlineScript.serializeJsonForInlineScript = serializeJsonForInlineScript;
+	/**
+	 * Serialize a value as JSON safe for embedding inside an inline `<script>` tag.
+	 *
+	 * `JSON.stringify` does not escape the `</script` sequence. Without this
+	 * replacement, attacker-influenced strings (e.g. identity, flag keys) can
+	 * break out of the script element. Matches the Cloudflare edge rewriter.
+	 */
+	function serializeJsonForInlineScript(value) {
+	    return JSON.stringify(value).replace(/<\/script/gi, '<\\/script');
+	}
+	return serializeForInlineScript;
 }
 
 var entityGate = {};
 
-Object.defineProperty(entityGate, "__esModule", { value: true });
-entityGate.isEntityGate = isEntityGate;
-entityGate.resolveEvaluatedDefinition = resolveEvaluatedDefinition;
-entityGate.toBooleanDefinitions = toBooleanDefinitions;
-entityGate.applyEntityGate = applyEntityGate;
-entityGate.registerContext = registerContext;
-entityGate.resolveEntityContext = resolveEntityContext;
-entityGate.mapEntityContext = mapEntityContext;
-entityGate.clearRegisteredContexts = clearRegisteredContexts;
-entityGate.normalizeEntityContext = normalizeEntityContext;
-entityGate.evaluateResolvedKeys = evaluateResolvedKeys;
-entityGate.evaluateStoredFeatureKeys = evaluateStoredFeatureKeys;
-entityGate.evaluateEvaluatedGate = evaluateEvaluatedGate;
-const equalityOps = new Set(['eq', 'neq']);
-const comparisonOps = new Set(['gt', 'gte', 'lt', 'lte']);
-const inOps = new Set(['in']);
-const containsOps = new Set(['contains']);
-function isEntityGate(value) {
-    if (typeof value !== 'object' || value === null) {
-        return false;
-    }
-    const gate = value;
-    if (!Array.isArray(gate.rules)) {
-        return false;
-    }
-    if (gate.requirement != null && gate.requirement !== 'all' && gate.requirement !== 'any') {
-        return false;
-    }
-    return true;
-}
-/**
- * Resolves one evaluated definition to a boolean.
- *
- * An absent definition falls back to `defaultValue`; an entity gate without a
- * context always fails closed, so a default can never enable a gated feature.
- */
-function resolveEvaluatedDefinition(value, context, defaultValue = false) {
-    if (value == null) {
-        return defaultValue;
-    }
-    if (value === true) {
-        return true;
-    }
-    if (value === false) {
-        return false;
-    }
-    if (!isEntityGate(value)) {
-        return false;
-    }
-    if (!context) {
-        return false;
-    }
-    return applyEntityGate(value, context.attributes);
-}
-/**
- * Flattens mixed definitions to plain booleans for consumers that cannot carry
- * entity gates (hook payloads, cached snapshots, legacy flag maps).
- */
-function toBooleanDefinitions(definitions, context) {
-    const result = {};
-    for (const key of Object.keys(definitions)) {
-        result[key] = resolveEvaluatedDefinition(definitions[key], context);
-    }
-    return result;
-}
-function applyEntityGate(gate, attributes) {
-    if (gate.rules.length === 0) {
-        return false;
-    }
-    const requirement = gate.requirement === 'any' ? 'any' : 'all';
-    const results = gate.rules.map((rule) => evaluateRule(rule, attributes));
-    return requirement === 'all' ? results.every(Boolean) : results.some(Boolean);
-}
-function evaluateRule(rule, attributes) {
-    const actualKey = findAttributeKey(attributes, rule.property);
-    if (actualKey === undefined) {
-        return false;
-    }
-    const actual = attributes[actualKey];
-    const op = rule.op.toLowerCase();
-    const valueType = rule.type ?? 'string';
-    if (equalityOps.has(op)) {
-        return compareEquality(actual, rule.value, op === 'eq');
-    }
-    if (comparisonOps.has(op)) {
-        return compareOrdered(actual, rule.value, valueType, op);
-    }
-    if (inOps.has(op)) {
-        return compareIn(actual, rule.value);
-    }
-    if (containsOps.has(op)) {
-        return compareContains(actual, rule.value, valueType);
-    }
-    return false;
-}
-function findAttributeKey(attributes, property) {
-    if (Object.prototype.hasOwnProperty.call(attributes, property)) {
-        return property;
-    }
-    const expected = property.toLowerCase();
-    return Object.keys(attributes).find((key) => key.toLowerCase() === expected);
-}
-function compareEquality(actual, expected, shouldEqual) {
-    const actualString = actual == null ? '' : String(actual);
-    const equal = actualString.toLowerCase() === expected.toLowerCase();
-    return shouldEqual ? equal : !equal;
-}
-function compareOrdered(actual, expected, valueType, op) {
-    if (valueType === 'datetime') {
-        const actualDate = parseDateTime(actual);
-        const expectedDate = parseDateTime(expected);
-        if (actualDate == null || expectedDate == null) {
-            return false;
-        }
-        return compareNumbers(actualDate, expectedDate, op);
-    }
-    if (valueType !== 'number') {
-        return false;
-    }
-    const actualNumber = parseNumber(actual);
-    const expectedNumber = parseNumber(expected);
-    if (actualNumber == null || expectedNumber == null) {
-        return false;
-    }
-    return compareNumbers(actualNumber, expectedNumber, op);
-}
-function compareNumbers(actual, expected, op) {
-    switch (op) {
-        case 'gt':
-            return actual > expected;
-        case 'gte':
-            return actual >= expected;
-        case 'lt':
-            return actual < expected;
-        case 'lte':
-            return actual <= expected;
-        default:
-            return false;
-    }
-}
-function compareIn(actual, expected) {
-    const actualString = actual == null ? '' : String(actual);
-    return expected
-        .split(',')
-        .map((value) => value.trim())
-        .filter(Boolean)
-        .some((candidate) => candidate.toLowerCase() === actualString.toLowerCase());
-}
-function compareContains(actual, expected, valueType) {
-    if (valueType === 'string[]' && Array.isArray(actual)) {
-        return actual.some((value) => String(value).toLowerCase() === expected.toLowerCase());
-    }
-    const actualString = actual == null ? '' : String(actual);
-    return actualString.toLowerCase().includes(expected.toLowerCase());
-}
-function parseDateTime(value) {
-    if (value instanceof Date) {
-        return value.getTime();
-    }
-    if (typeof value === 'number') {
-        return value;
-    }
-    const text = value == null ? '' : String(value);
-    if (!text) {
-        return null;
-    }
-    const parsed = Date.parse(text);
-    return Number.isNaN(parsed) ? null : parsed;
-}
-function parseNumber(value) {
-    if (typeof value === 'number' && Number.isFinite(value)) {
-        return value;
-    }
-    const text = value == null ? '' : String(value);
-    if (!text) {
-        return null;
-    }
-    const parsed = Number(text);
-    return Number.isNaN(parsed) ? null : parsed;
-}
-const contextMappers = new Map();
-function registerContext(kind, mapper) {
-    contextMappers.set(kind, mapper);
-}
-function resolveEntityContext(kind, entity) {
-    const mapper = contextMappers.get(kind);
-    if (!mapper) {
-        return null;
-    }
-    return mapper(entity);
-}
-function mapEntityContext(kind, entity, mapper) {
-    if (mapper) {
-        return mapper(entity);
-    }
-    return resolveEntityContext(kind, entity);
-}
-function clearRegisteredContexts() {
-    contextMappers.clear();
-}
-function normalizeEntityContext(context, kind) {
-    if (!context) {
-        return null;
-    }
-    if (typeof context === 'object' &&
-        'kind' in context &&
-        'key' in context &&
-        'attributes' in context) {
-        return context;
-    }
-    if (kind) {
-        return mapEntityContext(kind, context);
-    }
-    return null;
-}
-function evaluateResolvedKeys(featureKeys, requirement, negate, isEnabled) {
-    if (featureKeys.length === 0) {
-        return !negate;
-    }
-    const result = requirement === 'any' ? featureKeys.some(isEnabled) : featureKeys.every(isEnabled);
-    return negate ? !result : result;
-}
-/**
- * Client-SDK gate evaluation over stored mixed defs. An empty definition
- * set fails closed (`negate`) so a missing payload cannot open a gate.
- */
-function evaluateStoredFeatureKeys(features, featureKeys, requirement, negate, isEnabled) {
-    if (featureKeys.length > 0 && (!features || Object.keys(features).length === 0)) {
-        return negate;
-    }
-    return evaluateResolvedKeys(featureKeys, requirement, negate, isEnabled);
-}
-function evaluateEvaluatedGate(features, featureKeys, requirement = 'all', negate = false, entityContext) {
-    return evaluateStoredFeatureKeys(features, featureKeys, requirement, negate, (key) => resolveEvaluatedDefinition(features[key], entityContext));
+var hasRequiredEntityGate;
+
+function requireEntityGate () {
+	if (hasRequiredEntityGate) return entityGate;
+	hasRequiredEntityGate = 1;
+	Object.defineProperty(entityGate, "__esModule", { value: true });
+	entityGate.isEntityGate = isEntityGate;
+	entityGate.resolveEvaluatedDefinition = resolveEvaluatedDefinition;
+	entityGate.toBooleanDefinitions = toBooleanDefinitions;
+	entityGate.applyEntityGate = applyEntityGate;
+	entityGate.registerContext = registerContext;
+	entityGate.resolveEntityContext = resolveEntityContext;
+	entityGate.mapEntityContext = mapEntityContext;
+	entityGate.clearRegisteredContexts = clearRegisteredContexts;
+	entityGate.normalizeEntityContext = normalizeEntityContext;
+	entityGate.evaluateResolvedKeys = evaluateResolvedKeys;
+	entityGate.evaluateStoredFeatureKeys = evaluateStoredFeatureKeys;
+	entityGate.evaluateEvaluatedGate = evaluateEvaluatedGate;
+	const equalityOps = new Set(['eq', 'neq']);
+	const comparisonOps = new Set(['gt', 'gte', 'lt', 'lte']);
+	const inOps = new Set(['in']);
+	const containsOps = new Set(['contains']);
+	function isEntityGate(value) {
+	    if (typeof value !== 'object' || value === null) {
+	        return false;
+	    }
+	    const gate = value;
+	    if (!Array.isArray(gate.rules)) {
+	        return false;
+	    }
+	    if (gate.requirement != null && gate.requirement !== 'all' && gate.requirement !== 'any') {
+	        return false;
+	    }
+	    return true;
+	}
+	/**
+	 * Resolves one evaluated definition to a boolean.
+	 *
+	 * An absent definition falls back to `defaultValue`; an entity gate without a
+	 * context always fails closed, so a default can never enable a gated feature.
+	 */
+	function resolveEvaluatedDefinition(value, context, defaultValue = false) {
+	    if (value == null) {
+	        return defaultValue;
+	    }
+	    if (value === true) {
+	        return true;
+	    }
+	    if (value === false) {
+	        return false;
+	    }
+	    if (typeof value === 'object' &&
+	        value !== null &&
+	        Object.prototype.hasOwnProperty.call(value, 'enabled') && // NOSONAR typescript:S6653 — Object.hasOwn is ES2022; package target is ES2020
+	        typeof value.enabled === 'boolean' &&
+	        !isEntityGate(value)) {
+	        return value.enabled;
+	    }
+	    if (!isEntityGate(value)) {
+	        return false;
+	    }
+	    if (!context) {
+	        return false;
+	    }
+	    return applyEntityGate(value, context.attributes);
+	}
+	/**
+	 * Flattens mixed definitions to plain booleans for consumers that cannot carry
+	 * entity gates (hook payloads, cached snapshots, legacy flag maps).
+	 */
+	function toBooleanDefinitions(definitions, context) {
+	    const result = {};
+	    for (const key of Object.keys(definitions)) {
+	        result[key] = resolveEvaluatedDefinition(definitions[key], context);
+	    }
+	    return result;
+	}
+	function applyEntityGate(gate, attributes) {
+	    if (gate.rules.length === 0) {
+	        return false;
+	    }
+	    const requirement = gate.requirement === 'any' ? 'any' : 'all';
+	    const results = gate.rules.map((rule) => evaluateRule(rule, attributes));
+	    return requirement === 'all' ? results.every(Boolean) : results.some(Boolean);
+	}
+	function evaluateRule(rule, attributes) {
+	    const expected = primitiveRuleValue(rule?.value);
+	    if (rule == null ||
+	        typeof rule.op !== 'string' ||
+	        typeof rule.property !== 'string' ||
+	        expected === undefined) {
+	        return false;
+	    }
+	    const actualKey = findAttributeKey(attributes, rule.property);
+	    if (actualKey === undefined) {
+	        return false;
+	    }
+	    const actual = attributes[actualKey];
+	    const op = rule.op.toLowerCase();
+	    const valueType = rule.type ?? 'string';
+	    if (equalityOps.has(op)) {
+	        return compareEquality(actual, expected, op === 'eq');
+	    }
+	    if (comparisonOps.has(op)) {
+	        return compareOrdered(actual, expected, valueType, op);
+	    }
+	    if (inOps.has(op)) {
+	        return compareIn(actual, expected);
+	    }
+	    if (containsOps.has(op)) {
+	        return compareContains(actual, expected, valueType);
+	    }
+	    return false;
+	}
+	/** String, finite number, or boolean. Other values fail closed so `.toLowerCase` cannot throw. */
+	function primitiveRuleValue(value) {
+	    if (typeof value === 'string') {
+	        return value;
+	    }
+	    if (typeof value === 'number' && Number.isFinite(value)) {
+	        return String(value);
+	    }
+	    if (typeof value === 'boolean') {
+	        return value ? 'true' : 'false';
+	    }
+	    return undefined;
+	}
+	function findAttributeKey(attributes, property) {
+	    if (Object.prototype.hasOwnProperty.call(attributes, property)) { // NOSONAR typescript:S6653 — Object.hasOwn is ES2022; package target is ES2020
+	        return property;
+	    }
+	    const expected = property.toLowerCase();
+	    return Object.keys(attributes).find((key) => key.toLowerCase() === expected);
+	}
+	function compareEquality(actual, expected, shouldEqual) {
+	    const actualString = actual == null ? '' : String(actual);
+	    const equal = actualString.toLowerCase() === expected.toLowerCase();
+	    return shouldEqual ? equal : !equal;
+	}
+	function compareOrdered(actual, expected, valueType, op) {
+	    if (valueType === 'datetime') {
+	        const actualDate = parseDateTime(actual);
+	        const expectedDate = parseDateTime(expected);
+	        if (actualDate == null || expectedDate == null) {
+	            return false;
+	        }
+	        return compareNumbers(actualDate, expectedDate, op);
+	    }
+	    if (valueType !== 'number') {
+	        return false;
+	    }
+	    const actualNumber = parseNumber(actual);
+	    const expectedNumber = parseNumber(expected);
+	    if (actualNumber == null || expectedNumber == null) {
+	        return false;
+	    }
+	    return compareNumbers(actualNumber, expectedNumber, op);
+	}
+	function compareNumbers(actual, expected, op) {
+	    switch (op) {
+	        case 'gt':
+	            return actual > expected;
+	        case 'gte':
+	            return actual >= expected;
+	        case 'lt':
+	            return actual < expected;
+	        case 'lte':
+	            return actual <= expected;
+	        default:
+	            return false;
+	    }
+	}
+	function compareIn(actual, expected) {
+	    const actualString = actual == null ? '' : String(actual);
+	    return expected
+	        .split(',')
+	        .map((value) => value.trim())
+	        .filter(Boolean)
+	        .some((candidate) => candidate.toLowerCase() === actualString.toLowerCase());
+	}
+	function compareContains(actual, expected, valueType) {
+	    if (valueType === 'string[]' && Array.isArray(actual)) {
+	        return actual.some((value) => String(value).toLowerCase() === expected.toLowerCase());
+	    }
+	    const actualString = actual == null ? '' : String(actual);
+	    return actualString.toLowerCase().includes(expected.toLowerCase());
+	}
+	function parseDateTime(value) {
+	    if (value instanceof Date) {
+	        return value.getTime();
+	    }
+	    if (typeof value === 'number') {
+	        return value;
+	    }
+	    const text = value == null ? '' : String(value);
+	    if (!text) {
+	        return null;
+	    }
+	    const parsed = Date.parse(text);
+	    return Number.isNaN(parsed) ? null : parsed;
+	}
+	function parseNumber(value) {
+	    if (typeof value === 'number' && Number.isFinite(value)) {
+	        return value;
+	    }
+	    const text = value == null ? '' : String(value);
+	    if (!text) {
+	        return null;
+	    }
+	    const parsed = Number(text);
+	    return Number.isNaN(parsed) ? null : parsed;
+	}
+	const contextMappers = new Map();
+	function registerContext(kind, mapper) {
+	    contextMappers.set(kind, mapper);
+	}
+	function resolveEntityContext(kind, entity) {
+	    const mapper = contextMappers.get(kind);
+	    if (!mapper) {
+	        return null;
+	    }
+	    return mapper(entity);
+	}
+	function mapEntityContext(kind, entity, mapper) {
+	    if (mapper) {
+	        return mapper(entity);
+	    }
+	    return resolveEntityContext(kind, entity);
+	}
+	function clearRegisteredContexts() {
+	    contextMappers.clear();
+	}
+	function normalizeEntityContext(context, kind) {
+	    if (!context) {
+	        return null;
+	    }
+	    if (typeof context === 'object' &&
+	        'kind' in context &&
+	        'key' in context &&
+	        'attributes' in context) {
+	        return context;
+	    }
+	    if (kind) {
+	        return mapEntityContext(kind, context);
+	    }
+	    return null;
+	}
+	function evaluateResolvedKeys(featureKeys, requirement, negate, isEnabled) {
+	    if (featureKeys.length === 0) {
+	        return !negate;
+	    }
+	    const result = requirement === 'any' ? featureKeys.some(isEnabled) : featureKeys.every(isEnabled);
+	    return negate ? !result : result;
+	}
+	/**
+	 * Client-SDK gate evaluation over stored mixed defs. An empty definition
+	 * set fails closed (`negate`) so a missing payload cannot open a gate.
+	 */
+	function evaluateStoredFeatureKeys(features, featureKeys, requirement, negate, isEnabled) {
+	    if (featureKeys.length > 0 && (!features || Object.keys(features).length === 0)) {
+	        return negate;
+	    }
+	    return evaluateResolvedKeys(featureKeys, requirement, negate, isEnabled);
+	}
+	function evaluateEvaluatedGate(features, featureKeys, requirement = 'all', negate = false, entityContext) {
+	    return evaluateStoredFeatureKeys(features, featureKeys, requirement, negate, (key) => resolveEvaluatedDefinition(features[key], entityContext));
+	}
+	return entityGate;
 }
 
-(function (exports) {
-	Object.defineProperty(exports, "__esModule", { value: true });
-	exports.toBooleanDefinitions = exports.resolveEvaluatedDefinition = exports.resolveEntityContext = exports.registerContext = exports.normalizeEntityContext = exports.mapEntityContext = exports.isEntityGate = exports.evaluateStoredFeatureKeys = exports.evaluateResolvedKeys = exports.evaluateEvaluatedGate = exports.clearRegisteredContexts = exports.applyEntityGate = exports.serializeJsonForInlineScript = exports.touchCacheLruKey = exports.serializeCacheLruIndex = exports.selectCacheLruKeysToEvict = exports.removeCacheLruKeys = exports.parseCacheLruIndex = exports.isCacheLruEnabled = exports.emptyCacheLruIndex = exports.setEvaluationContextSafely = exports.setBrowserSdkEvaluationContext = exports.bindTogglyServiceContextState = exports.bindEvaluationContextChangeState = exports.normalizeEvaluationClaims = exports.evaluationContextCacheKey = exports.buildEvaluatedSignedUrl = exports.appendEvaluationContext = exports.MAX_EVALUATION_CLAIMS = void 0;
-	var evaluation_context_1 = evaluationContext;
-	Object.defineProperty(exports, "MAX_EVALUATION_CLAIMS", { enumerable: true, get: function () { return evaluation_context_1.MAX_EVALUATION_CLAIMS; } });
-	Object.defineProperty(exports, "appendEvaluationContext", { enumerable: true, get: function () { return evaluation_context_1.appendEvaluationContext; } });
-	Object.defineProperty(exports, "buildEvaluatedSignedUrl", { enumerable: true, get: function () { return evaluation_context_1.buildEvaluatedSignedUrl; } });
-	Object.defineProperty(exports, "evaluationContextCacheKey", { enumerable: true, get: function () { return evaluation_context_1.evaluationContextCacheKey; } });
-	Object.defineProperty(exports, "normalizeEvaluationClaims", { enumerable: true, get: function () { return evaluation_context_1.normalizeEvaluationClaims; } });
-	var set_evaluation_context_1 = setEvaluationContext;
-	Object.defineProperty(exports, "bindEvaluationContextChangeState", { enumerable: true, get: function () { return set_evaluation_context_1.bindEvaluationContextChangeState; } });
-	Object.defineProperty(exports, "bindTogglyServiceContextState", { enumerable: true, get: function () { return set_evaluation_context_1.bindTogglyServiceContextState; } });
-	Object.defineProperty(exports, "setBrowserSdkEvaluationContext", { enumerable: true, get: function () { return set_evaluation_context_1.setBrowserSdkEvaluationContext; } });
-	Object.defineProperty(exports, "setEvaluationContextSafely", { enumerable: true, get: function () { return set_evaluation_context_1.setEvaluationContextSafely; } });
-	var cache_lru_1 = cacheLru;
-	Object.defineProperty(exports, "emptyCacheLruIndex", { enumerable: true, get: function () { return cache_lru_1.emptyCacheLruIndex; } });
-	Object.defineProperty(exports, "isCacheLruEnabled", { enumerable: true, get: function () { return cache_lru_1.isCacheLruEnabled; } });
-	Object.defineProperty(exports, "parseCacheLruIndex", { enumerable: true, get: function () { return cache_lru_1.parseCacheLruIndex; } });
-	Object.defineProperty(exports, "removeCacheLruKeys", { enumerable: true, get: function () { return cache_lru_1.removeCacheLruKeys; } });
-	Object.defineProperty(exports, "selectCacheLruKeysToEvict", { enumerable: true, get: function () { return cache_lru_1.selectCacheLruKeysToEvict; } });
-	Object.defineProperty(exports, "serializeCacheLruIndex", { enumerable: true, get: function () { return cache_lru_1.serializeCacheLruIndex; } });
-	Object.defineProperty(exports, "touchCacheLruKey", { enumerable: true, get: function () { return cache_lru_1.touchCacheLruKey; } });
-	var serialize_for_inline_script_1 = serializeForInlineScript;
-	Object.defineProperty(exports, "serializeJsonForInlineScript", { enumerable: true, get: function () { return serialize_for_inline_script_1.serializeJsonForInlineScript; } });
-	var entity_gate_1 = entityGate;
-	Object.defineProperty(exports, "applyEntityGate", { enumerable: true, get: function () { return entity_gate_1.applyEntityGate; } });
-	Object.defineProperty(exports, "clearRegisteredContexts", { enumerable: true, get: function () { return entity_gate_1.clearRegisteredContexts; } });
-	Object.defineProperty(exports, "evaluateEvaluatedGate", { enumerable: true, get: function () { return entity_gate_1.evaluateEvaluatedGate; } });
-	Object.defineProperty(exports, "evaluateResolvedKeys", { enumerable: true, get: function () { return entity_gate_1.evaluateResolvedKeys; } });
-	Object.defineProperty(exports, "evaluateStoredFeatureKeys", { enumerable: true, get: function () { return entity_gate_1.evaluateStoredFeatureKeys; } });
-	Object.defineProperty(exports, "isEntityGate", { enumerable: true, get: function () { return entity_gate_1.isEntityGate; } });
-	Object.defineProperty(exports, "mapEntityContext", { enumerable: true, get: function () { return entity_gate_1.mapEntityContext; } });
-	Object.defineProperty(exports, "normalizeEntityContext", { enumerable: true, get: function () { return entity_gate_1.normalizeEntityContext; } });
-	Object.defineProperty(exports, "registerContext", { enumerable: true, get: function () { return entity_gate_1.registerContext; } });
-	Object.defineProperty(exports, "resolveEntityContext", { enumerable: true, get: function () { return entity_gate_1.resolveEntityContext; } });
-	Object.defineProperty(exports, "resolveEvaluatedDefinition", { enumerable: true, get: function () { return entity_gate_1.resolveEvaluatedDefinition; } });
-	Object.defineProperty(exports, "toBooleanDefinitions", { enumerable: true, get: function () { return entity_gate_1.toBooleanDefinitions; } });
-} (dist));
+var hasRequiredDist;
+
+function requireDist () {
+	if (hasRequiredDist) return dist;
+	hasRequiredDist = 1;
+	(function (exports) {
+		Object.defineProperty(exports, "__esModule", { value: true });
+		exports.toBooleanDefinitions = exports.resolveEvaluatedDefinition = exports.resolveEntityContext = exports.registerContext = exports.normalizeEntityContext = exports.mapEntityContext = exports.isEntityGate = exports.evaluateStoredFeatureKeys = exports.evaluateResolvedKeys = exports.evaluateEvaluatedGate = exports.clearRegisteredContexts = exports.applyEntityGate = exports.serializeJsonForInlineScript = exports.touchCacheLruKey = exports.serializeCacheLruIndex = exports.selectCacheLruKeysToEvict = exports.removeCacheLruKeys = exports.parseCacheLruIndex = exports.isCacheLruEnabled = exports.emptyCacheLruIndex = exports.setEvaluationContextSafely = exports.setBrowserSdkEvaluationContext = exports.bindTogglyServiceContextState = exports.bindEvaluationContextChangeState = exports.normalizeEvaluationClaims = exports.evaluationContextCacheKey = exports.buildEvaluatedSignedUrl = exports.appendEvaluationContext = exports.MAX_EVALUATION_CLAIMS = void 0;
+		var evaluation_context_1 = requireEvaluationContext();
+		Object.defineProperty(exports, "MAX_EVALUATION_CLAIMS", { enumerable: true, get: function () { return evaluation_context_1.MAX_EVALUATION_CLAIMS; } });
+		Object.defineProperty(exports, "appendEvaluationContext", { enumerable: true, get: function () { return evaluation_context_1.appendEvaluationContext; } });
+		Object.defineProperty(exports, "buildEvaluatedSignedUrl", { enumerable: true, get: function () { return evaluation_context_1.buildEvaluatedSignedUrl; } });
+		Object.defineProperty(exports, "evaluationContextCacheKey", { enumerable: true, get: function () { return evaluation_context_1.evaluationContextCacheKey; } });
+		Object.defineProperty(exports, "normalizeEvaluationClaims", { enumerable: true, get: function () { return evaluation_context_1.normalizeEvaluationClaims; } });
+		var set_evaluation_context_1 = requireSetEvaluationContext();
+		Object.defineProperty(exports, "bindEvaluationContextChangeState", { enumerable: true, get: function () { return set_evaluation_context_1.bindEvaluationContextChangeState; } });
+		Object.defineProperty(exports, "bindTogglyServiceContextState", { enumerable: true, get: function () { return set_evaluation_context_1.bindTogglyServiceContextState; } });
+		Object.defineProperty(exports, "setBrowserSdkEvaluationContext", { enumerable: true, get: function () { return set_evaluation_context_1.setBrowserSdkEvaluationContext; } });
+		Object.defineProperty(exports, "setEvaluationContextSafely", { enumerable: true, get: function () { return set_evaluation_context_1.setEvaluationContextSafely; } });
+		var cache_lru_1 = requireCacheLru();
+		Object.defineProperty(exports, "emptyCacheLruIndex", { enumerable: true, get: function () { return cache_lru_1.emptyCacheLruIndex; } });
+		Object.defineProperty(exports, "isCacheLruEnabled", { enumerable: true, get: function () { return cache_lru_1.isCacheLruEnabled; } });
+		Object.defineProperty(exports, "parseCacheLruIndex", { enumerable: true, get: function () { return cache_lru_1.parseCacheLruIndex; } });
+		Object.defineProperty(exports, "removeCacheLruKeys", { enumerable: true, get: function () { return cache_lru_1.removeCacheLruKeys; } });
+		Object.defineProperty(exports, "selectCacheLruKeysToEvict", { enumerable: true, get: function () { return cache_lru_1.selectCacheLruKeysToEvict; } });
+		Object.defineProperty(exports, "serializeCacheLruIndex", { enumerable: true, get: function () { return cache_lru_1.serializeCacheLruIndex; } });
+		Object.defineProperty(exports, "touchCacheLruKey", { enumerable: true, get: function () { return cache_lru_1.touchCacheLruKey; } });
+		var serialize_for_inline_script_1 = requireSerializeForInlineScript();
+		Object.defineProperty(exports, "serializeJsonForInlineScript", { enumerable: true, get: function () { return serialize_for_inline_script_1.serializeJsonForInlineScript; } });
+		var entity_gate_1 = requireEntityGate();
+		Object.defineProperty(exports, "applyEntityGate", { enumerable: true, get: function () { return entity_gate_1.applyEntityGate; } });
+		Object.defineProperty(exports, "clearRegisteredContexts", { enumerable: true, get: function () { return entity_gate_1.clearRegisteredContexts; } });
+		Object.defineProperty(exports, "evaluateEvaluatedGate", { enumerable: true, get: function () { return entity_gate_1.evaluateEvaluatedGate; } });
+		Object.defineProperty(exports, "evaluateResolvedKeys", { enumerable: true, get: function () { return entity_gate_1.evaluateResolvedKeys; } });
+		Object.defineProperty(exports, "evaluateStoredFeatureKeys", { enumerable: true, get: function () { return entity_gate_1.evaluateStoredFeatureKeys; } });
+		Object.defineProperty(exports, "isEntityGate", { enumerable: true, get: function () { return entity_gate_1.isEntityGate; } });
+		Object.defineProperty(exports, "mapEntityContext", { enumerable: true, get: function () { return entity_gate_1.mapEntityContext; } });
+		Object.defineProperty(exports, "normalizeEntityContext", { enumerable: true, get: function () { return entity_gate_1.normalizeEntityContext; } });
+		Object.defineProperty(exports, "registerContext", { enumerable: true, get: function () { return entity_gate_1.registerContext; } });
+		Object.defineProperty(exports, "resolveEntityContext", { enumerable: true, get: function () { return entity_gate_1.resolveEntityContext; } });
+		Object.defineProperty(exports, "resolveEvaluatedDefinition", { enumerable: true, get: function () { return entity_gate_1.resolveEvaluatedDefinition; } });
+		Object.defineProperty(exports, "toBooleanDefinitions", { enumerable: true, get: function () { return entity_gate_1.toBooleanDefinitions; } });
+	} (dist));
+	return dist;
+}
+
+var distExports = requireDist();
 
 /**
  * Builds a flag-key → gate-id index. Throws if a flag key appears in more than one gate.
@@ -967,8 +1051,80 @@ function decodeVariantValue(value, isT) {
     return value;
 }
 
+/**
+ * Soft-decode resolved feature values by declared FeatureValueType (OPS-2102).
+ * Never throws for shape alone; never returns a wrong-typed value.
+ *
+ * Local copy of `@ops-ai/toggly-eval`'s `feature-value-codec.ts`: this package
+ * does not otherwise depend on `toggly-eval`, so the handful of pure decode
+ * helpers are duplicated here to avoid adding a new runtime dependency.
+ */
+/** Prefer explicit catalog/evaluated valueType; soft-null when getter mismatches. */
+function valueTypeMatches(declared, requested) {
+    // `declared` crosses a runtime boundary (evaluated-defs payload), so a
+    // same-type '' comparison is not a compile-time impossibility in practice.
+    if (declared == null || declared === '') {
+        // Legacy catalogs without valueType: allow decode attempt (soft-null on failure).
+        return true;
+    }
+    return declared === requested;
+}
+function decodeStringValue(raw, declared) {
+    if (!valueTypeMatches(declared, 'string'))
+        return null;
+    if (typeof raw === 'string')
+        return raw;
+    return null;
+}
+function decodeNumberValue(raw, declared) {
+    if (!valueTypeMatches(declared, 'number'))
+        return null;
+    if (typeof raw === 'number' && Number.isFinite(raw))
+        return raw;
+    if (typeof raw === 'string' && raw.trim() !== '') {
+        var n = Number(raw);
+        return Number.isFinite(n) ? n : null;
+    }
+    return null;
+}
+function decodeJsonValue(raw, declared) {
+    if (!valueTypeMatches(declared, 'json'))
+        return null;
+    if (raw === null || raw === undefined)
+        return null;
+    if (typeof raw === 'object')
+        return raw;
+    if (typeof raw === 'string') {
+        try {
+            var parsed = JSON.parse(raw);
+            if (parsed !== null && typeof parsed === 'object')
+                return parsed;
+        }
+        catch (_a) {
+            return null;
+        }
+    }
+    return null;
+}
+/** ISO-8601 wire → Date; soft-null on failure. */
+function decodeDateTimeValue(raw, declared) {
+    if (!valueTypeMatches(declared, 'datetime'))
+        return null;
+    if (raw instanceof Date && !Number.isNaN(raw.getTime()))
+        return raw;
+    if (typeof raw === 'string' && raw.trim() !== '') {
+        var d = new Date(raw);
+        return Number.isNaN(d.getTime()) ? null : d;
+    }
+    if (typeof raw === 'number' && Number.isFinite(raw)) {
+        var d = new Date(raw);
+        return Number.isNaN(d.getTime()) ? null : d;
+    }
+    return null;
+}
+
 var SDK_ID = 'react';
-var SDK_VERSION = '1.13.1';
+var SDK_VERSION = '1.14.1';
 var SDK_HEADER_ID = 'X-Toggly-Sdk';
 var SDK_HEADER_VERSION = 'X-Toggly-Sdk-Version';
 function sdkUserAgent() {
@@ -1142,34 +1298,34 @@ function isTrackedCacheKey(key) {
 }
 function loadLruIndex() {
     try {
-        return dist.parseCacheLruIndex(localStorage.getItem(CACHE_LRU_KEY));
+        return distExports.parseCacheLruIndex(localStorage.getItem(CACHE_LRU_KEY));
     }
     catch (_a) {
-        return dist.parseCacheLruIndex(null);
+        return distExports.parseCacheLruIndex(null);
     }
 }
 function saveLruIndex(index) {
     try {
-        localStorage.setItem(CACHE_LRU_KEY, dist.serializeCacheLruIndex(index));
+        localStorage.setItem(CACHE_LRU_KEY, distExports.serializeCacheLruIndex(index));
     }
     catch ( /* storage full or unavailable */_a) { /* storage full or unavailable */ }
 }
 function touchCacheKey(key, maxCacheKeys) {
-    if (!canUseStorage || !dist.isCacheLruEnabled(maxCacheKeys) || !isTrackedCacheKey(key)) {
+    if (!canUseStorage || !distExports.isCacheLruEnabled(maxCacheKeys) || !isTrackedCacheKey(key)) {
         return;
     }
     try {
-        saveLruIndex(dist.touchCacheLruKey(loadLruIndex(), key));
+        saveLruIndex(distExports.touchCacheLruKey(loadLruIndex(), key));
     }
     catch ( /* ignore LRU failures */_a) { /* ignore LRU failures */ }
 }
 function enforceMaxCacheKeys(protectKeys, maxCacheKeys) {
-    if (!canUseStorage || !dist.isCacheLruEnabled(maxCacheKeys)) {
+    if (!canUseStorage || !distExports.isCacheLruEnabled(maxCacheKeys)) {
         return;
     }
     try {
         var index = loadLruIndex();
-        var toEvict = dist.selectCacheLruKeysToEvict(index, maxCacheKeys, { protectKeys: protectKeys }).filter(function (key) { return isTrackedCacheKey(key); });
+        var toEvict = distExports.selectCacheLruKeysToEvict(index, maxCacheKeys, { protectKeys: protectKeys }).filter(function (key) { return isTrackedCacheKey(key); });
         if (toEvict.length === 0) {
             return;
         }
@@ -1184,17 +1340,17 @@ function enforceMaxCacheKeys(protectKeys, maxCacheKeys) {
             }
             catch ( /* ignore per-key removal failures */_a) { /* ignore per-key removal failures */ }
         }
-        index = dist.removeCacheLruKeys(index, toEvict);
+        index = distExports.removeCacheLruKeys(index, toEvict);
         saveLruIndex(index);
     }
     catch ( /* ignore LRU failures */_b) { /* ignore LRU failures */ }
 }
 function removeCacheKeysFromLruIndex(keys, maxCacheKeys) {
-    if (!canUseStorage || !dist.isCacheLruEnabled(maxCacheKeys)) {
+    if (!canUseStorage || !distExports.isCacheLruEnabled(maxCacheKeys)) {
         return;
     }
     try {
-        saveLruIndex(dist.removeCacheLruKeys(loadLruIndex(), keys));
+        saveLruIndex(distExports.removeCacheLruKeys(loadLruIndex(), keys));
     }
     catch ( /* ignore LRU failures */_a) { /* ignore LRU failures */ }
 }
@@ -1314,6 +1470,11 @@ var Toggly = /** @class */ (function () {
             hooks: []
         };
         this._features = null;
+        /** Evaluated-signed defs when enableVariants (entity gates + per-call context). */
+        this._entityEvaluatedFeatures = null;
+        /** Avoid skipping entity-rail fetch when variant flags were hydrated from cache. */
+        this._entityEvaluatedFeaturesSynced = false;
+        this._entityEvaluatedFeaturesLoadPromise = null;
         this._variants = null;
         this._loadingFeatures = false;
         this._hookExecutor = new HookExecutor();
@@ -1355,12 +1516,15 @@ var Toggly = /** @class */ (function () {
                         if (context.instanceId !== undefined)
                             this._config.instanceId = context.instanceId.trim() || undefined;
                         if (context.groups !== undefined)
-                            this._groups = __spreadArray([], context.groups, true);
+                            this._groups = __spreadArray([], context.groups);
                         if (context.claims !== undefined)
                             this._claims = __assign({}, context.claims);
                         this._cachedDefinitionsRevision = null;
                         this._pendingDefinitionsPin = null;
                         this._lastFallbackRefresh = 0;
+                        this._entityEvaluatedFeatures = null;
+                        this._entityEvaluatedFeaturesSynced = false;
+                        this._entityEvaluatedFeaturesLoadPromise = null;
                         appKey = (_a = this._config.appKey) !== null && _a !== void 0 ? _a : '';
                         env = (_b = this._config.environment) !== null && _b !== void 0 ? _b : 'Production';
                         scope = this._bodyCacheKey();
@@ -1393,11 +1557,11 @@ var Toggly = /** @class */ (function () {
         this._loadFeatures = function (forceRefresh, options) {
             if (forceRefresh === void 0) { forceRefresh = false; }
             return __awaiter(_this, void 0, void 0, function () {
-                var generation, now, isInitialLoad, appKey, env, contextKey, parsed, mode, path, keys_2, _i, keys_1, key, url, pin, fetchUrl, loaded, parsedDefs, defs, error_1, recovered;
+                var generation, appKey, env, now, isInitialLoad, contextKey, url, pin, fetchUrl, loaded, entityLoaded, parsedDefs, defs, error_1, recovered;
                 var _this = this;
-                var _a, _b, _c, _d, _e;
-                return __generator(this, function (_f) {
-                    switch (_f.label) {
+                var _a, _b, _c, _d;
+                return __generator(this, function (_e) {
+                    switch (_e.label) {
                         case 0:
                             if (this._disposed)
                                 return [2 /*return*/, this._booleanFeatures()];
@@ -1415,98 +1579,100 @@ var Toggly = /** @class */ (function () {
                                     checkIfApiCallFinished();
                                 })];
                         case 1:
-                            _f.sent();
-                            _f.label = 2;
+                            _e.sent();
+                            _e.label = 2;
                         case 2:
                             if (generation !== this._generation || this._disposed)
-                                return [2 /*return*/, this._booleanFeatures()
-                                    // Features already loaded
-                                ];
-                            // Features already loaded
-                            if (this._features !== null && !forceRefresh) {
-                                // When WebSocket is connected, throttle HTTP refreshes to fallback interval
-                                if (this._wsConnected) {
-                                    now = Date.now();
-                                    if (now - this._lastFallbackRefresh < Toggly.FALLBACK_REFRESH_INTERVAL) {
-                                        return [2 /*return*/, this._booleanFeatures()];
-                                    }
-                                    this._lastFallbackRefresh = now;
-                                }
                                 return [2 /*return*/, this._booleanFeatures()];
-                            }
-                            this._loadingFeatures = true;
-                            isInitialLoad = this._ws === null && !this._wsConnected;
                             appKey = (_a = this._config.appKey) !== null && _a !== void 0 ? _a : '';
                             env = (_b = this._config.environment) !== null && _b !== void 0 ? _b : 'Production';
-                            contextKey = this._bodyCacheKey();
-                            _f.label = 3;
+                            if (!(this._features !== null && !forceRefresh)) return [3 /*break*/, 4];
+                            return [4 /*yield*/, this._syncEntityEvaluatedFeaturesIfNeeded(generation, appKey, env, null)];
                         case 3:
-                            _f.trys.push([3, 7, 10, 11]);
-                            parsed = new URL((_c = this._config.baseURI) !== null && _c !== void 0 ? _c : 'https://definitions.toggly.io');
-                            mode = this._config.enableVariants ? 'variants' : 'evaluated';
-                            path = this._config.enableVariants ? 'evaluated-variants-signed' : 'evaluated-signed';
-                            parsed.pathname = "".concat(parsed.pathname.replace(/\/$/, ''), "/").concat(path, "/").concat(appKey, "/").concat(env);
-                            parsed.searchParams.delete('i');
-                            if (this._config.instanceId) {
-                                keys_2 = [];
-                                parsed.searchParams.forEach(function (_value, key) { return keys_2.push(key); });
-                                for (_i = 0, keys_1 = keys_2; _i < keys_1.length; _i++) {
-                                    key = keys_1[_i];
-                                    if (key === 'u' || key === 'userId' || key === 'g' || key.startsWith('claim.'))
-                                        parsed.searchParams.delete(key);
+                            _e.sent();
+                            if (generation !== this._generation || this._disposed)
+                                return [2 /*return*/, this._booleanFeatures()
+                                    // When WebSocket is connected, throttle HTTP refreshes to fallback interval
+                                ];
+                            // When WebSocket is connected, throttle HTTP refreshes to fallback interval
+                            if (this._wsConnected) {
+                                now = Date.now();
+                                if (now - this._lastFallbackRefresh < Toggly.FALLBACK_REFRESH_INTERVAL) {
+                                    return [2 /*return*/, this._booleanFeatures()];
                                 }
-                                parsed.searchParams.set('i', this._config.instanceId);
+                                this._lastFallbackRefresh = now;
                             }
-                            else
-                                dist.appendEvaluationContext(parsed, this._getEvaluationContext(), mode);
-                            url = parsed.toString();
+                            return [2 /*return*/, this._booleanFeatures()];
+                        case 4:
+                            this._loadingFeatures = true;
+                            isInitialLoad = this._ws === null && !this._wsConnected;
+                            contextKey = this._bodyCacheKey();
+                            _e.label = 5;
+                        case 5:
+                            _e.trys.push([5, 16, 19, 20]);
+                            url = this._buildDefinitionsUrl(this._config.enableVariants ? 'evaluated-variants-signed' : 'evaluated-signed', appKey, env).toString();
                             pin = this._pendingDefinitionsPin;
                             this._pendingDefinitionsPin = null;
                             fetchUrl = appendDefinitionsRevisionParam(url, pin);
-                            return [4 /*yield*/, fetchEvaluatedSignedDefinitions(fetchUrl, this._jwks, __assign(__assign({}, this._config), { baseURI: (_d = this._config.baseURI) !== null && _d !== void 0 ? _d : 'https://definitions.toggly.io' }), {
+                            return [4 /*yield*/, fetchEvaluatedSignedDefinitions(fetchUrl, this._jwks, __assign(__assign({}, this._config), { baseURI: (_c = this._config.baseURI) !== null && _c !== void 0 ? _c : 'https://definitions.toggly.io' }), {
                                     revision: pin ? null : this._definitionsRevision,
                                     headers: buildDefinitionFetchHeaders(),
                                 })];
-                        case 4:
-                            loaded = _f.sent();
+                        case 6:
+                            loaded = _e.sent();
                             if (generation !== this._generation || this._disposed)
                                 return [2 /*return*/, this._booleanFeatures()];
-                            if (loaded.notModified) {
-                                this._cacheDefinitionsRevision(stripEtagQuotes(loaded.revision));
-                                if (isInitialLoad)
-                                    this.startWebSocket();
-                                return [2 /*return*/, this._booleanFeatures()];
-                            }
-                            parsedDefs = loaded.defs;
-                            if (this._config.enableVariants) {
-                                defs = asVariantDefsRecord(parsedDefs);
-                                this._variants = defs;
-                                this._features = variantDefsToFlags(defs);
-                                if (this._features && this._canPersist) {
-                                    writeCachedVariants(appKey, env, defs, contextKey, this._config.maxCacheKeys);
-                                    writeCachedFlags(appKey, env, this._features, contextKey, this._config.maxCacheKeys);
-                                }
-                            }
-                            else {
-                                this._variants = null;
-                                this._features = (parsedDefs !== null && parsedDefs !== void 0 ? parsedDefs : {});
-                                if (this._features && this._canPersist) {
-                                    writeCachedFlags(appKey, env, this._features, contextKey, this._config.maxCacheKeys);
-                                }
-                            }
+                            if (!loaded.notModified) return [3 /*break*/, 10];
                             this._cacheDefinitionsRevision(stripEtagQuotes(loaded.revision));
-                            if (!this._features) return [3 /*break*/, 6];
-                            return [4 /*yield*/, this._hookExecutor.executeAfterRefresh(dist.toBooleanDefinitions(this._features))];
-                        case 5:
-                            _f.sent();
-                            _f.label = 6;
-                        case 6:
+                            if (isInitialLoad)
+                                this.startWebSocket();
+                            if (!this._config.enableVariants) return [3 /*break*/, 9];
+                            return [4 /*yield*/, this._runEntityEvaluatedFeaturesLoad(generation, appKey, env, pin)];
+                        case 7:
+                            entityLoaded = _e.sent();
+                            if (!(entityLoaded && this._features)) return [3 /*break*/, 9];
+                            return [4 /*yield*/, this._hookExecutor.executeAfterRefresh(distExports.toBooleanDefinitions(this._features))];
+                        case 8:
+                            _e.sent();
+                            this.notifyFeaturesRefresh();
+                            _e.label = 9;
+                        case 9: return [2 /*return*/, this._booleanFeatures()];
+                        case 10:
+                            parsedDefs = loaded.defs;
+                            if (!this._config.enableVariants) return [3 /*break*/, 12];
+                            defs = asVariantDefsRecord(parsedDefs);
+                            this._variants = defs;
+                            this._features = variantDefsToFlags(defs);
+                            if (this._features && this._canPersist) {
+                                writeCachedVariants(appKey, env, defs, contextKey, this._config.maxCacheKeys);
+                                writeCachedFlags(appKey, env, this._features, contextKey, this._config.maxCacheKeys);
+                            }
+                            return [4 /*yield*/, this._runEntityEvaluatedFeaturesLoad(generation, appKey, env, pin)];
+                        case 11:
+                            _e.sent();
+                            return [3 /*break*/, 13];
+                        case 12:
+                            this._variants = null;
+                            this._entityEvaluatedFeatures = null;
+                            this._features = (parsedDefs !== null && parsedDefs !== void 0 ? parsedDefs : {});
+                            if (this._features && this._canPersist) {
+                                writeCachedFlags(appKey, env, this._features, contextKey, this._config.maxCacheKeys);
+                            }
+                            _e.label = 13;
+                        case 13:
+                            this._cacheDefinitionsRevision(stripEtagQuotes(loaded.revision));
+                            if (!this._features) return [3 /*break*/, 15];
+                            return [4 /*yield*/, this._hookExecutor.executeAfterRefresh(distExports.toBooleanDefinitions(this._features))];
+                        case 14:
+                            _e.sent();
+                            _e.label = 15;
+                        case 15:
                             if (generation !== this._generation || this._disposed)
                                 return [2 /*return*/, this._booleanFeatures()];
                             this.notifyFeaturesRefresh();
-                            return [3 /*break*/, 11];
-                        case 7:
-                            error_1 = _f.sent();
+                            return [3 /*break*/, 20];
+                        case 16:
+                            error_1 = _e.sent();
                             if (generation !== this._generation || this._disposed)
                                 return [2 /*return*/, this._booleanFeatures()];
                             this._reportError('Error fetching feature flags', error_1);
@@ -1525,7 +1691,7 @@ var Toggly = /** @class */ (function () {
                                         ? readCachedFlags(appKey, env, contextKey, _this._config.maxCacheKeys)
                                         : null;
                                 },
-                                defaults: (_e = this._config.featureDefaults) !== null && _e !== void 0 ? _e : {},
+                                defaults: (_d = this._config.featureDefaults) !== null && _d !== void 0 ? _d : {},
                                 variantsToFlags: variantDefsToFlags,
                             });
                             if (recovered) {
@@ -1536,41 +1702,51 @@ var Toggly = /** @class */ (function () {
                                 throw error_1;
                             }
                             console.warn('Toggly --- Using cached/default features as features could not be loaded from the Toggly API');
-                            if (!this._features) return [3 /*break*/, 9];
-                            return [4 /*yield*/, this._hookExecutor.executeAfterRefresh(dist.toBooleanDefinitions(this._features))];
-                        case 8:
-                            _f.sent();
-                            _f.label = 9;
-                        case 9:
+                            if (!this._features) return [3 /*break*/, 18];
+                            return [4 /*yield*/, this._hookExecutor.executeAfterRefresh(distExports.toBooleanDefinitions(this._features))];
+                        case 17:
+                            _e.sent();
+                            _e.label = 18;
+                        case 18:
                             if (generation !== this._generation || this._disposed)
                                 return [2 /*return*/, this._booleanFeatures()];
                             this.notifyFeaturesRefresh();
-                            return [3 /*break*/, 11];
-                        case 10:
+                            return [3 /*break*/, 20];
+                        case 19:
                             if (generation === this._generation)
                                 this._loadingFeatures = false;
                             return [7 /*endfinally*/];
-                        case 11:
+                        case 20:
                             // Start WebSocket live updates after initial feature load
                             if (generation !== this._generation || this._disposed)
                                 return [2 /*return*/, this._booleanFeatures()];
                             if (isInitialLoad) {
                                 this.startWebSocket();
                             }
-                            return [2 /*return*/, this._features ? dist.toBooleanDefinitions(this._features) : null];
+                            return [2 /*return*/, this._features ? distExports.toBooleanDefinitions(this._features) : null];
                     }
                 });
             });
         };
         this._featuresLoaded = function () { return __awaiter(_this, void 0, void 0, function () {
-            return __generator(this, function (_a) {
-                switch (_a.label) {
+            var generation, appKey, env;
+            var _a, _b;
+            return __generator(this, function (_c) {
+                switch (_c.label) {
                     case 0:
-                        if (this._features) {
-                            return [2 /*return*/, dist.toBooleanDefinitions(this._features)];
+                        if (!this._features) return [3 /*break*/, 2];
+                        generation = this._generation;
+                        appKey = (_a = this._config.appKey) !== null && _a !== void 0 ? _a : '';
+                        env = (_b = this._config.environment) !== null && _b !== void 0 ? _b : 'Production';
+                        return [4 /*yield*/, this._syncEntityEvaluatedFeaturesIfNeeded(generation, appKey, env, null)];
+                    case 1:
+                        _c.sent();
+                        if (this._generation !== generation || this._disposed) {
+                            return [2 /*return*/, this._booleanFeatures()];
                         }
-                        return [4 /*yield*/, this._loadFeatures()];
-                    case 1: return [2 /*return*/, _a.sent()];
+                        return [2 /*return*/, distExports.toBooleanDefinitions(this._features)];
+                    case 2: return [4 /*yield*/, this._loadFeatures()];
+                    case 3: return [2 /*return*/, _c.sent()];
                 }
             });
         }); };
@@ -1591,8 +1767,8 @@ var Toggly = /** @class */ (function () {
                             _a.label = 2;
                         case 2:
                             captured = snapshot;
-                            entityContext = dist.normalizeEntityContext(context, kind);
-                            return [2 /*return*/, dist.evaluateStoredFeatureKeys(captured.features, gate.map(String), requirement === 'any' ? 'any' : 'all', negate, function (key) { return _this._getEffectiveFlagValue(key, entityContext, captured); })];
+                            entityContext = distExports.normalizeEntityContext(context, kind);
+                            return [2 /*return*/, distExports.evaluateStoredFeatureKeys(captured.features, gate.map(String), requirement === 'any' ? 'any' : 'all', negate, function (key) { return _this._getEffectiveFlagValue(key, entityContext, captured); })];
                     }
                 });
             });
@@ -1631,8 +1807,61 @@ var Toggly = /** @class */ (function () {
             return [2 /*return*/, this.evaluateFeatureGate([featureKey], 'all', true, context, kind)];
         }); }); };
         this.registerContext = function (kind, mapper) {
-            dist.registerContext(kind, mapper);
+            distExports.registerContext(kind, mapper);
         };
+        /**
+         * Resolve one typed flag value (OPS-2102).
+         *
+         * - Not enabled → `null`.
+         * - Declared `valueType` (from the evaluated envelope; legacy catalogs omit
+         *   it) mismatching `decode`'s own type soft-nulls instead of throwing.
+         * - Source value: the evaluated envelope's `value`, else its
+         *   `configurationValue`, else the assigned variant's `configurationValue`.
+         */
+        this._resolveTypedValue = function (featureKey, decode, context, kind) { return __awaiter(_this, void 0, void 0, function () {
+            var enabled, snapshot, definition, carrier, declaredValueType, sourceValue, variantEntry;
+            var _a, _b, _c, _d, _e, _f;
+            return __generator(this, function (_g) {
+                switch (_g.label) {
+                    case 0: return [4 /*yield*/, this.isFeatureOn(featureKey, context, kind)];
+                    case 1:
+                        enabled = _g.sent();
+                        if (!enabled) {
+                            return [2 /*return*/, null];
+                        }
+                        snapshot = this._captureEvaluation();
+                        definition = this._entityEvaluatedFeatures && featureKey in this._entityEvaluatedFeatures
+                            ? this._entityEvaluatedFeatures[featureKey]
+                            : (_a = snapshot.features) === null || _a === void 0 ? void 0 : _a[featureKey];
+                        carrier = definition !== null && typeof definition === 'object'
+                            ? definition
+                            : undefined;
+                        declaredValueType = (_e = (_b = carrier === null || carrier === void 0 ? void 0 : carrier['valueType']) !== null && _b !== void 0 ? _b : (_d = (_c = snapshot.variants) === null || _c === void 0 ? void 0 : _c[featureKey]) === null || _d === void 0 ? void 0 : _d.valueType) !== null && _e !== void 0 ? _e : null;
+                        if (carrier) {
+                            sourceValue =
+                                carrier['value'] === undefined
+                                    ? carrier['configurationValue']
+                                    : carrier['value'];
+                        }
+                        else {
+                            variantEntry = (_f = snapshot.variants) === null || _f === void 0 ? void 0 : _f[featureKey];
+                            sourceValue =
+                                (variantEntry === null || variantEntry === void 0 ? void 0 : variantEntry.value) === undefined
+                                    ? variantEntry === null || variantEntry === void 0 ? void 0 : variantEntry.configurationValue
+                                    : variantEntry.value;
+                        }
+                        return [2 /*return*/, decode(sourceValue, declaredValueType)];
+                }
+            });
+        }); };
+        /** Typed getter for `string` flag values. Returns `null` when disabled, unset, or mistyped. */
+        this.getStringValue = function (featureKey, context, kind) { return _this._resolveTypedValue(featureKey, decodeStringValue, context, kind); };
+        /** Typed getter for `number` flag values. Returns `null` when disabled, unset, or mistyped. */
+        this.getNumberValue = function (featureKey, context, kind) { return _this._resolveTypedValue(featureKey, decodeNumberValue, context, kind); };
+        /** Typed getter for `json` flag values (object/array). Returns `null` when disabled, unset, or mistyped. */
+        this.getJsonValue = function (featureKey, context, kind) { return _this._resolveTypedValue(featureKey, decodeJsonValue, context, kind); };
+        /** Typed getter for `datetime` flag values, decoded to a `Date`. Returns `null` when disabled, unset, or mistyped. */
+        this.getDateTimeValue = function (featureKey, context, kind) { return _this._resolveTypedValue(featureKey, decodeDateTimeValue, context, kind); };
         this.startWebSocket = function () {
             var _a;
             if (_this._disposed || !_this._config.appKey) {
@@ -1787,7 +2016,7 @@ var Toggly = /** @class */ (function () {
         (_b = this._config.hooks) === null || _b === void 0 ? void 0 : _b.forEach(function (hook) { return _this._hookExecutor.addHook(hook); });
         if (this._config.localGates)
             this.setLocalGates(this._config.localGates);
-        this._groups = this._config.groups ? __spreadArray([], this._config.groups, true) : [];
+        this._groups = this._config.groups ? __spreadArray([], this._config.groups) : [];
         this._claims = this._config.claims ? __assign({}, this._config.claims) : {};
     };
     Toggly.prototype._seedCachedFeatures = function () {
@@ -1917,7 +2146,7 @@ var Toggly = /** @class */ (function () {
     Toggly.prototype._getEvaluationContext = function () {
         return {
             identity: this._config.identity || undefined,
-            groups: this._groups.length ? __spreadArray([], this._groups, true) : undefined,
+            groups: this._groups.length ? __spreadArray([], this._groups) : undefined,
             claims: Object.keys(this._claims).length ? __assign({}, this._claims) : undefined,
         };
     };
@@ -1927,13 +2156,13 @@ var Toggly = /** @class */ (function () {
             return "i:".concat(encodeURIComponent(this._config.instanceId));
         var context = this._getEvaluationContext();
         if (!context.groups && !context.claims && !((_a = context.identity) === null || _a === void 0 ? void 0 : _a.includes('|')))
-            return dist.evaluationContextCacheKey(context);
-        var groups = __spreadArray([], ((_b = context.groups) !== null && _b !== void 0 ? _b : []), true).sort(function (left, right) {
+            return distExports.evaluationContextCacheKey(context);
+        var groups = __spreadArray([], ((_b = context.groups) !== null && _b !== void 0 ? _b : [])).sort(function (left, right) {
             if (left === right)
                 return 0;
             return left < right ? -1 : 1;
         });
-        var claims = Object.entries((_c = dist.normalizeEvaluationClaims(context.claims)) !== null && _c !== void 0 ? _c : {})
+        var claims = Object.entries((_c = distExports.normalizeEvaluationClaims(context.claims)) !== null && _c !== void 0 ? _c : {})
             .sort(function (_a, _b) {
             var left = _a[0];
             var right = _b[0];
@@ -1948,8 +2177,128 @@ var Toggly = /** @class */ (function () {
     Toggly.prototype._revisionScope = function () {
         return "v2:".concat(this._config.enableVariants ? 'variants' : 'evaluated', ":").concat(this._contextCacheKey());
     };
+    Toggly.prototype._buildDefinitionsUrl = function (endpoint, appKey, env) {
+        var _a;
+        var parsed = new URL((_a = this._config.baseURI) !== null && _a !== void 0 ? _a : 'https://definitions.toggly.io');
+        parsed.pathname = "".concat(parsed.pathname.replace(/\/$/, ''), "/").concat(endpoint, "/").concat(appKey, "/").concat(env);
+        parsed.searchParams.delete('i');
+        var mode = endpoint === 'evaluated-variants-signed' ? 'variants' : 'evaluated';
+        if (this._config.instanceId) {
+            var keys_2 = [];
+            parsed.searchParams.forEach(function (_value, key) { return keys_2.push(key); });
+            for (var _i = 0, keys_1 = keys_2; _i < keys_1.length; _i++) {
+                var key = keys_1[_i];
+                if (key === 'u' || key === 'userId' || key === 'g' || key.startsWith('claim.')) {
+                    parsed.searchParams.delete(key);
+                }
+            }
+            parsed.searchParams.set('i', this._config.instanceId);
+        }
+        else {
+            distExports.appendEvaluationContext(parsed, this._getEvaluationContext(), mode);
+        }
+        return parsed;
+    };
+    Toggly.prototype._entityRailRevision = function (pin) {
+        if (pin)
+            return null;
+        if (!this._entityEvaluatedFeatures)
+            return null;
+        return this._definitionsRevision;
+    };
+    Toggly.prototype._loadEntityEvaluatedFeatures = function (generation, appKey, env, pin) {
+        var _a, _b;
+        return __awaiter(this, void 0, void 0, function () {
+            var fetchUrl, previousEntityDefs, loaded, error_2;
+            return __generator(this, function (_c) {
+                switch (_c.label) {
+                    case 0:
+                        if (!this._config.enableVariants || !this._config.appKey) {
+                            this._entityEvaluatedFeatures = null;
+                            return [2 /*return*/, false];
+                        }
+                        fetchUrl = appendDefinitionsRevisionParam(this._buildDefinitionsUrl('evaluated-signed', appKey, env).toString(), pin);
+                        previousEntityDefs = this._entityEvaluatedFeatures;
+                        _c.label = 1;
+                    case 1:
+                        _c.trys.push([1, 3, , 4]);
+                        return [4 /*yield*/, fetchEvaluatedSignedDefinitions(fetchUrl, this._jwks, __assign(__assign({}, this._config), { baseURI: (_a = this._config.baseURI) !== null && _a !== void 0 ? _a : 'https://definitions.toggly.io' }), {
+                                // Do not reuse the variants etag until entity defs were loaded once.
+                                revision: this._entityRailRevision(pin),
+                                headers: buildDefinitionFetchHeaders(),
+                            })];
+                    case 2:
+                        loaded = _c.sent();
+                        if (generation !== this._generation || this._disposed)
+                            return [2 /*return*/, false];
+                        if (loaded.notModified) {
+                            return [2 /*return*/, this._entityEvaluatedFeatures !== null];
+                        }
+                        this._entityEvaluatedFeatures = ((_b = loaded.defs) !== null && _b !== void 0 ? _b : {});
+                        return [2 /*return*/, true];
+                    case 3:
+                        error_2 = _c.sent();
+                        if (generation === this._generation && !this._disposed) {
+                            this._entityEvaluatedFeatures = previousEntityDefs;
+                            this._reportError('Error fetching entity-evaluated features', error_2);
+                        }
+                        return [2 /*return*/, false];
+                    case 4: return [2 /*return*/];
+                }
+            });
+        });
+    };
+    Toggly.prototype._runEntityEvaluatedFeaturesLoad = function (generation, appKey, env, pin) {
+        return __awaiter(this, void 0, void 0, function () {
+            var loaded;
+            return __generator(this, function (_a) {
+                switch (_a.label) {
+                    case 0: return [4 /*yield*/, this._loadEntityEvaluatedFeatures(generation, appKey, env, pin)];
+                    case 1:
+                        loaded = _a.sent();
+                        if (loaded && generation === this._generation && !this._disposed) {
+                            this._entityEvaluatedFeaturesSynced = true;
+                        }
+                        return [2 /*return*/, loaded];
+                }
+            });
+        });
+    };
+    Toggly.prototype._syncEntityEvaluatedFeaturesIfNeeded = function (generation, appKey, env, pin) {
+        return __awaiter(this, void 0, void 0, function () {
+            return __generator(this, function (_a) {
+                switch (_a.label) {
+                    case 0:
+                        if (!this._config.enableVariants ||
+                            this._entityEvaluatedFeaturesSynced ||
+                            generation !== this._generation ||
+                            this._disposed) {
+                            return [2 /*return*/];
+                        }
+                        if (!this._entityEvaluatedFeaturesLoadPromise) return [3 /*break*/, 2];
+                        return [4 /*yield*/, this._entityEvaluatedFeaturesLoadPromise];
+                    case 1:
+                        _a.sent();
+                        return [2 /*return*/];
+                    case 2:
+                        this._entityEvaluatedFeaturesLoadPromise = this._runEntityEvaluatedFeaturesLoad(generation, appKey, env, pin);
+                        _a.label = 3;
+                    case 3:
+                        _a.trys.push([3, , 5, 6]);
+                        return [4 /*yield*/, this._entityEvaluatedFeaturesLoadPromise];
+                    case 4:
+                        _a.sent();
+                        return [3 /*break*/, 6];
+                    case 5:
+                        this._entityEvaluatedFeaturesLoadPromise = null;
+                        return [7 /*endfinally*/];
+                    case 6: return [2 /*return*/];
+                }
+            });
+        });
+    };
     Toggly.prototype._booleanFeatures = function () {
-        return this._features ? dist.toBooleanDefinitions(this._features) : null;
+        return this._features ? distExports.toBooleanDefinitions(this._features) : null;
     };
     Toggly.prototype._captureEvaluation = function () {
         var _a;
@@ -1961,7 +2310,10 @@ var Toggly = /** @class */ (function () {
         if (snapshot.owner !== this)
             return false;
         var variant = ((_b = (_a = snapshot.variants) === null || _a === void 0 ? void 0 : _a[flagKey]) === null || _b === void 0 ? void 0 : _b.variant) || 'enabled';
-        var remote = dist.resolveEvaluatedDefinition((_c = snapshot.features) === null || _c === void 0 ? void 0 : _c[flagKey], entityContext);
+        var definition = this._entityEvaluatedFeatures && flagKey in this._entityEvaluatedFeatures
+            ? this._entityEvaluatedFeatures[flagKey]
+            : (_c = snapshot.features) === null || _c === void 0 ? void 0 : _c[flagKey];
+        var remote = distExports.resolveEvaluatedDefinition(definition, entityContext);
         var enabled = applyLocalGate(remote, flagKey, this._localGates, this._localGateIndex);
         (_d = snapshot.recordCheck) === null || _d === void 0 ? void 0 : _d.call(snapshot, flagKey, enabled ? variant : 'disabled');
         return enabled;
@@ -2016,7 +2368,7 @@ var Toggly = /** @class */ (function () {
         });
     };
     Toggly.prototype.setLocalGates = function (gates) {
-        this._localGates = __spreadArray([], gates, true);
+        this._localGates = __spreadArray([], gates);
         this._localGateIndex = buildFlagGateIndex(this._localGates);
     };
     Toggly.prototype.notifyLocalGatesChanged = function () {
@@ -2056,6 +2408,13 @@ var Toggly = /** @class */ (function () {
         var _a;
         if (variant === void 0) { variant = 'enabled'; }
         (_a = this._ensureTelemetry()) === null || _a === void 0 ? void 0 : _a.recordUsage(featureKey, variant);
+    };
+    Toggly.prototype.use = function (featureKey, fn, variant) {
+        if (variant === void 0) { variant = 'enabled'; }
+        var reporter = this._ensureTelemetry();
+        if (reporter)
+            return reporter.use(featureKey, fn, variant);
+        return runFeatureUsageScope({ recordAttempt: function () { }, recordSuccessDuration: function () { }, recordFailure: function () { } }, fn);
     };
     /** Record a view without evaluating a feature. */
     Toggly.prototype.recordView = function (featureKey, variant) {
@@ -2107,6 +2466,9 @@ var Toggly = /** @class */ (function () {
     return Toggly;
 }());
 
+function asCompatibleReactNode(node) {
+    return node;
+}
 var Feature = /** @class */ (function (_super) {
     __extends(Feature, _super);
     function Feature(props) {
@@ -2121,7 +2483,7 @@ var Feature = /** @class */ (function (_super) {
             }
             var service = _this.context.toggly;
             var evaluation = ++_this.evaluation;
-            service
+            void service
                 .evaluateFeatureGate(gate, (_a = _this.props.requirement) !== null && _a !== void 0 ? _a : 'all', (_b = _this.props.negate) !== null && _b !== void 0 ? _b : false, _this.props.context, _this.props.contextKind)
                 .then(function (isEnabled) {
                 if (_this.mounted && _this.evaluation === evaluation && _this.context.toggly === service) {
@@ -2135,7 +2497,7 @@ var Feature = /** @class */ (function (_super) {
     Feature.prototype.buildGate = function () {
         var _a;
         var featureKeys = (_a = this.props.featureKeys) !== null && _a !== void 0 ? _a : [];
-        return this.props.featureKey ? __spreadArray([this.props.featureKey], featureKeys, true) : __spreadArray([], featureKeys, true);
+        return this.props.featureKey ? __spreadArray([this.props.featureKey], featureKeys) : __spreadArray([], featureKeys);
     };
     Feature.prototype.applyVariantFilter = function (isEnabled) {
         var _a = this.props, variant = _a.variant, featureKey = _a.featureKey;
@@ -2203,13 +2565,14 @@ var Feature = /** @class */ (function (_super) {
         }
         // Off path: prefer a separate <Feature negate>. `fallback` is deprecated.
         if (this.state.shouldShow) {
-            return this.props.children;
+            return asCompatibleReactNode(this.props.children);
         }
-        if (this.props.fallback != null) {
+        // Intentional: still honor deprecated `fallback` for one release. // NOSONAR typescript:S1874
+        if (this.props.fallback != null) { // NOSONAR typescript:S1874
             if (typeof console !== 'undefined' && typeof console.warn === 'function') {
                 console.warn('[Toggly] Feature `fallback` is deprecated. Use a separate <Feature negate> for the off path.');
             }
-            return this.props.fallback;
+            return asCompatibleReactNode(this.props.fallback); // NOSONAR typescript:S1874
         }
         return null;
     };
@@ -2219,11 +2582,20 @@ var Feature = /** @class */ (function (_super) {
 
 function createTogglyProvider(config) {
     return __awaiter(this, void 0, void 0, function () {
-        var owner, mounts, generation, TogglyProvider;
+        var owner, mounts, generation, disposeIfReleased, scheduleDispose, TogglyProvider;
         return __generator(this, function (_a) {
             owner = new Toggly(config);
             mounts = 0;
             generation = 0;
+            disposeIfReleased = function (released) {
+                if (mounts === 0 && generation === released) {
+                    owner === null || owner === void 0 ? void 0 : owner.dispose();
+                    owner = undefined;
+                }
+            };
+            scheduleDispose = function (released) {
+                void Promise.resolve().then(function () { return disposeIfReleased(released); });
+            };
             TogglyProvider = function (_a) {
                 var children = _a.children;
                 var _b = useState(owner), toggly = _b[0], setToggly = _b[1];
@@ -2234,15 +2606,9 @@ function createTogglyProvider(config) {
                     setToggly(owner);
                     return function () {
                         mounts--;
-                        var released = ++generation;
                         // StrictMode immediately reattaches effects. Keep that owner alive,
                         // but dispose after the last actual unmount without adding a timer.
-                        void Promise.resolve().then(function () {
-                            if (mounts === 0 && generation === released) {
-                                owner === null || owner === void 0 ? void 0 : owner.dispose();
-                                owner = undefined;
-                            }
-                        });
+                        scheduleDispose(++generation);
                     };
                 }, []);
                 return jsx(Provider, __assign({ value: { toggly: toggly } }, { children: children }));
@@ -2305,7 +2671,7 @@ function useFeatureGate(featureKeys, options) {
     var _d = useState(defaultValue), isEnabled = _d[0], setIsEnabled = _d[1];
     var _e = useState(true), isLoading = _e[0], setIsLoading = _e[1];
     var keysKey = useMemo(function () { return featureKeys.join('\0'); }, [featureKeys]);
-    var stableKeys = useMemo(function () { return __spreadArray([], featureKeys, true); }, [keysKey]);
+    var stableKeys = useMemo(function () { return __spreadArray([], featureKeys); }, [keysKey]);
     var evaluate = useCallback(function () { return __awaiter(_this, void 0, void 0, function () {
         var current, result;
         return __generator(this, function (_b) {
@@ -2377,9 +2743,9 @@ function useFeatureGate(featureKeys, options) {
     return { isEnabled: isEnabled, isLoading: isLoading, refresh: refresh };
 }
 
-var isEntityGate$1 = dist.isEntityGate;
-var mapEntityContext$1 = dist.mapEntityContext;
-var normalizeEntityContext$1 = dist.normalizeEntityContext;
-var registerContext$1 = dist.registerContext;
-export { Consumer, Feature, Provider, Toggly, context, createTogglyProvider, decodeVariantValue, isEntityGate$1 as isEntityGate, mapEntityContext$1 as mapEntityContext, normalizeEntityContext$1 as normalizeEntityContext, registerContext$1 as registerContext, useFeatureFlag, useFeatureGate, useVariant };
+var isEntityGate = distExports.isEntityGate;
+var mapEntityContext = distExports.mapEntityContext;
+var normalizeEntityContext = distExports.normalizeEntityContext;
+var registerContext = distExports.registerContext;
+export { Consumer, Feature, Provider, Toggly, context, createTogglyProvider, decodeVariantValue, isEntityGate, mapEntityContext, normalizeEntityContext, registerContext, useFeatureFlag, useFeatureGate, useVariant };
 //# sourceMappingURL=index.js.map

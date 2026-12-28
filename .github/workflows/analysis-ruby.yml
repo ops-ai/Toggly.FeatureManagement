@@ -442,6 +442,26 @@ jobs:
           restore-keys: |
             dependency-check-db-${{ runner.os }}-
 
+      # Dependency-Check_Action mounts $RUNNER_TEMP/_github_home as /github/home
+      # (container HOME). Its Ruby Bundle Audit Analyzer runs bundle-audit in
+      # parallel for each Gemfile.lock. On a fresh HOME those processes race to
+      # clone ruby-advisory-db into the same path; clone/update text then
+      # corrupts JSON stdout and the analyzer fails with a misleading
+      # "bundler-audit 0.8.0 or later is required" error. Seed an up-to-date
+      # advisory DB before the scan so parallel checks only read it.
+      - name: Pre-warm bundler-audit advisory database
+        run: |
+          set -euo pipefail
+          DB_DIR="${RUNNER_TEMP}/_github_home/.local/share/ruby-advisory-db"
+          mkdir -p "$(dirname "$DB_DIR")"
+          if [ -d "$DB_DIR/.git" ]; then
+            git -C "$DB_DIR" fetch --depth 1 origin master
+            git -C "$DB_DIR" reset --hard FETCH_HEAD
+          else
+            rm -rf "$DB_DIR"
+            git clone --depth 1 https://github.com/rubysec/ruby-advisory-db.git "$DB_DIR"
+          fi
+
       - name: Run OWASP Dependency Check
         uses: dependency-check/Dependency-Check_Action@main
         with:

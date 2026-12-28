@@ -10,15 +10,21 @@
 ignore = [
     # RUSTSEC-2026-0258: h2 <0.4.16 unbounded empty DATA frames (low
     # severity DoS). No patched 0.3.x release exists (patched line is
-    # ">=0.4.16" only) — h2 0.3.27 is pulled in transitively by
-    # actix-http v3.13.6 (-> toggly-actix) and by hyper v0.14.32 via
-    # rocket_http v0.5.1 (-> toggly-rocket), which are the latest
-    # published actix-web 4.x / rocket 0.5.x releases as of 2026-09-17.
-    # Neither framework has shipped a hyper 1.x / h2 0.4+ migration yet.
-    # toggly's own HTTP client dependency (reqwest) was bumped off the
-    # vulnerable h2 line in the same change that added this ignore.
-    # Owner: alex@ops.ai. Review by: 2026-12-17 (re-check actix-web/rocket
-    # for a release that drops h2 0.3, or re-evaluate reachability).
+    # ">=0.4.16" only). Reviewed 2026-12-28:
+    # - actix-http 3.24.0 (latest; dep of actix-web 4.25.0) still requires
+    #   h2 ^0.3.27 and resolves to h2 0.3.27. Lockfile bump within
+    #   actix-web ">=4.7,<5" cannot clear the advisory.
+    # - rocket_http 0.5.5 already depends on h2 0.4.20 (cleared for rocket).
+    # - Upstream: actix/actix-web#4199 open; draft PR #4524 adds an opt-in
+    #   http2-next backend on h2 0.4 (not merged / not on crates.io yet).
+    # - Reachability: the flaw is in the HTTP/2 server frame queue inside
+    #   h2/actix-http. toggly-actix only wraps actix-web middleware,
+    #   extractors, and FeatureGuard — it does not speak HTTP/2 or expose
+    #   h2 APIs, so it cannot mitigate empty DATA frames; apps that enable
+    #   HTTP/2 on actix-web inherit actix-http's h2 0.3 stack.
+    # - reqwest (toggly HTTP client) remains on the patched h2 0.4 line.
+    # Owner: alex@ops.ai. Review by: 2027-03-31 (re-check actix-web 4.x /
+    # actix-http for a release that drops h2 0.3, or lands http2-next).
     "RUSTSEC-2026-0258",
 
     # RUSTSEC-2026-0594: cookie PrivateJar nonce reuse after fork. Patched
