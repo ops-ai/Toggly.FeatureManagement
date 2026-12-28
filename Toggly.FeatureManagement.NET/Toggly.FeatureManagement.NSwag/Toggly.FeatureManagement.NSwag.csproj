@@ -38,8 +38,10 @@
   </ItemGroup>
   
 <ItemGroup Condition="'$(TargetFramework)' == 'netstandard2.1'">
-    <!-- NSwag.AspNetCore 14.8+ pulls Mvc.ApiExplorer >= 2.3.13; keep 2.3.x floor. -->
-    <PackageReference Include="Microsoft.AspNetCore.Mvc.Core" Version="2.3.14" />
+    <!-- NSwag.AspNetCore may pull older Mvc.*; pin 2.3.15 for GHSA-c35g-x539-955v / related. -->
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Core" Version="2.3.15" />
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Formatters.Json" Version="2.3.15" />
+    <PackageReference Include="Microsoft.AspNetCore.WebUtilities" Version="2.3.15" />
   </ItemGroup>
 
   <ItemGroup Condition="'$(TargetFramework)' != 'netstandard2.1'">
