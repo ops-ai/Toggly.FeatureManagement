@@ -59,7 +59,7 @@ class _DefinitionsHandler(BaseHTTPRequestHandler):
         return
 
 
-@pytest.fixture()
+@pytest.fixture
 def definitions_server():
     """Start a definitions HTTP server with a replaceable body factory."""
     body = {"value": json.dumps(DEFINITIONS)}
