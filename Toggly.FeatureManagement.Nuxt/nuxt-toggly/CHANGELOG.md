@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- Packed-host / CI matrix adds Nuxt **4.7.0** (current npm `latest`) alongside retained **3.21.11** and **4.6.3** proven rows. Nuxt 4.7 host pins Vue **3.5.46**.
+- Flag-evaluation API contract tests cover evaluated-signed / definitions-signed / variants through public module, client, and server entry points (plus filter-parity fixtures on the local rail).
+
 ## 1.5.0
 
 2026-11-04

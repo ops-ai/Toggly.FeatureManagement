@@ -24,7 +24,7 @@
 	<!-- Common packages for all target frameworks -->
 	<ItemGroup>
 		<PackageReference Include="ConcurrentHashSet" Version="1.*" />
-		<PackageReference Include="Google.Protobuf" Version="3.36.2" />
+		<PackageReference Include="Google.Protobuf" Version="3.37.1" />
 		<PackageReference Include="Grpc.Net.Client" Version="2.85.0" />
 		<PackageReference Include="Grpc.Net.ClientFactory" Version="2.85.0" />
 		<PackageReference Include="Grpc.Net.Client.Web" Version="2.85.0" />
@@ -41,12 +41,12 @@
 		<PackageReference Include="Websocket.Client" Version="5.5.1" />
 	</ItemGroup>
 
-	<!-- WebPubSub 1.7.0 requires Azure.Core >= 1.63; keep 1.6.0 on older TFMs so Azure.Core stays at 1.50. -->
+	<!-- WebPubSub 1.7.x requires Azure.Core >= 1.63; keep 1.6.0 on older TFMs so Azure.Core stays at 1.50. -->
 	<ItemGroup Condition="'$(TargetFramework)' != 'net10.0' AND '$(TargetFramework)' != 'net11.0'">
 		<PackageReference Include="Azure.Messaging.WebPubSub" Version="1.6.0" />
 	</ItemGroup>
 	<ItemGroup Condition="'$(TargetFramework)' == 'net10.0' OR '$(TargetFramework)' == 'net11.0'">
-		<PackageReference Include="Azure.Messaging.WebPubSub" Version="1.7.0" />
+		<PackageReference Include="Azure.Messaging.WebPubSub" Version="1.7.1" />
 	</ItemGroup>
 
 	<!-- Azure.Core 1.51+ pulls System.ClientModel / Hosting.Abstractions 10.x (NU1605 for
@@ -65,13 +65,13 @@
 	</ItemGroup>
 
 	<ItemGroup Condition="'$(TargetFramework)' == 'net10.0'">
-		<PackageReference Include="Azure.Core" Version="1.65.0" />
+		<PackageReference Include="Azure.Core" Version="1.65.1" />
 		<PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" Version="10.0.15" />
 		<PackageReference Include="System.Net.Http.Json" Version="10.0.15" />
 	</ItemGroup>
 
 	<ItemGroup Condition="'$(TargetFramework)' == 'net11.0'">
-		<PackageReference Include="Azure.Core" Version="1.65.0" />
+		<PackageReference Include="Azure.Core" Version="1.65.1" />
 		<PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" Version="11.0.0" />
 		<PackageReference Include="System.Net.Http.Json" Version="11.0.0" />
 	</ItemGroup>

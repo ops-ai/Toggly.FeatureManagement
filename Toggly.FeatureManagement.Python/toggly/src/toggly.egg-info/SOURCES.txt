@@ -39,6 +39,7 @@ src/toggly/telemetry/pb/metrics_pb2.py
 src/toggly/telemetry/pb/metrics_pb2_grpc.py
 src/toggly/telemetry/pb/usage_pb2.py
 src/toggly/telemetry/pb/usage_pb2_grpc.py
+tests/test_api_contract_evaluation.py
 tests/test_client.py
 tests/test_config.py
 tests/test_context.py
