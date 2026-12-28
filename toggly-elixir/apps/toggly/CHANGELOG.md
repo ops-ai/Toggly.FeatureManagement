@@ -15,6 +15,14 @@
   the OPS-1365-era variant value decoding in `get_variant_value/4`
   [OPS-2106].
 
+## 0.7.3 — 2026-11-22
+
+### Fixed
+- Variant assignment no longer turns the flag off when the user id is a number
+  or a group list contains `nil`. A finite numeric id is hashed as its decimal
+  text, including `0`. A boolean is anonymous, not `"true"` or `"false"`.
+  A nil group slot does not match, and a real group beside it still does.
+
 ## 0.7.2 — 2026-11-18
 
 ### Changed

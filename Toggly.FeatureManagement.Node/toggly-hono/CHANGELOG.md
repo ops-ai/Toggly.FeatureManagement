@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.6.0
+
+2026-12-20
+
+### Added
+- Use the same middleware, request context and feature gates in Hono 4 and
+  Hono 5 applications. Hono 5 requires Node.js 22.12 or later.
+
+### Changed
+- The adapter now uses `@ops-ai/toggly-node-core` 0.15.x. If you also install
+  the core package directly, use 0.15.x to avoid installing two versions.
+
 ## 0.5.0
 
 2026-11-04

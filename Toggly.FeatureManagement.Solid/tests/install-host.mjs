@@ -39,6 +39,48 @@ await withResources(async (own) => {
   const bytes = await readFile(archive);
   const hash = createHash('sha256').update(bytes).digest('hex');
   console.log('Candidate archive SHA256', hash);
+  // Exercise the same archive with a separate peer graph for each Solid 2 host.
+  for (const version of ['2.0.0', '2.0.6']) {
+    const dir = join(work, 'solid-' + version);
+    await cp(join(root, 'tests/solid2-host'), dir, { recursive: true });
+    await writeFile(
+      join(dir, 'package.json'),
+      JSON.stringify({
+        private: true,
+        type: 'module',
+        dependencies: {
+          [pkg.name]: 'file:../' + archive.split('/').at(-1),
+          'solid-js': version,
+          '@solidjs/web': version,
+          typescript: '5.9.3',
+          '@types/node': '^24.0.0',
+          jsdom: '26.1.0',
+        },
+      }),
+    );
+    await run([npm, 'install', '--engine-strict', '--no-audit', '--no-fund'], dir);
+    await run([npm, 'ls', 'solid-js', '--all'], dir);
+    await run(
+      [
+        'node_modules/typescript/bin/tsc',
+        '--noEmit',
+        '--strict',
+        '--target',
+        'es2022',
+        '--module',
+        'NodeNext',
+        '--jsx',
+        'preserve',
+        '--jsxImportSource',
+        '@solidjs/web',
+        'consumer.tsx',
+      ],
+      dir,
+    );
+    await run(['verify.mjs', 'server'], dir);
+    await run(['--conditions=browser', 'verify.mjs', 'browser'], dir);
+    console.log('PASS packed Solid', version);
+  }
   const host = join(work, 'host');
   const manifest = JSON.parse(await readFile(join(host, 'package.json')));
   manifest.dependencies[pkg.name] = `file:../${archive.split('/').at(-1)}`;
