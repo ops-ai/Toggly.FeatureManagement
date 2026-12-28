@@ -8,7 +8,7 @@
     "test": "npm run prepare:test && node --test tests/middleware.test.mjs",
     "test:coverage": "npm run prepare:test && c8 --check-coverage --lines 80 --all --extension .ts --include 'functions/_middleware.ts' --exclude-after-remap --reporter=text --reporter=lcov --report-dir coverage node --test tests/middleware.test.mjs",
     "typecheck": "tsc --noEmit",
-    "lint": "eslint functions --ext .ts",
+    "lint": "eslint functions",
     "clean": "rm -rf .test-runtime .wrangler coverage dist"
   },
   "keywords": [
@@ -23,13 +23,14 @@
   "author": "Toggly",
   "license": "MIT",
   "devDependencies": {
-    "@cloudflare/workers-types": "5.20261102.1",
-    "@typescript-eslint/eslint-plugin": "^6.0.0",
-    "@typescript-eslint/parser": "^6.0.0",
+    "@cloudflare/workers-types": "5.20261211.1",
+    "@eslint/js": "^10.0.1",
     "c8": "^10.1.3",
-    "eslint": "^8.57.0",
-    "eslint-config-prettier": "^9.1.0",
-    "typescript": "^5.3.3",
+    "eslint": "^10.17.0",
+    "eslint-config-prettier": "^10.2.0",
+    "globals": "^16.5.0",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.75.0",
     "wrangler": "^4.156.1"
   },
   "engines": {

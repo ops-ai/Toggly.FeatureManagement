@@ -1,3 +1,9 @@
+## Unreleased
+
+### Changed
+
+- Widen `@ops-ai/toggly-node-core` dependency to `^0.11.0 || ^0.12.0 || ^0.13.0 || ^0.14.0 || ^0.15.0` so apps can resolve published 0.15.x without npm overrides while keeping 0.11–0.14 consumers working (lockfile pins 0.15.0).
+
 ## 0.7.0
 
 2026-12-20

@@ -420,6 +420,46 @@ describe('createTogglyClient', () => {
     }
   });
 
+  it('falls back when the definitions response is not ok', async () => {
+    mockFetch.mockResolvedValueOnce({
+      ok: false,
+      status: 503,
+      statusText: 'Service Unavailable',
+    } as Response);
+
+    const client = createTogglyClient({
+      ...defaultConfig,
+      flagDefaults: { Offline: true },
+    });
+
+    await expect(client.getFlags()).resolves.toEqual({ Offline: true });
+  });
+
+  it('updates groups and claims through setContext and refreshes definitions', async () => {
+    mockFetch
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ Initial: true }),
+      } as Response)
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ Updated: true }),
+      } as Response);
+
+    const client = createTogglyClient(defaultConfig);
+    await expect(client.getFlags()).resolves.toEqual({ Initial: true });
+
+    await client.setContext({
+      groups: ['beta'],
+      claims: { plan: 'pro' },
+    });
+
+    const refreshedUrl = new URL(String(mockFetch.mock.calls[1]?.[0]));
+    expect(refreshedUrl.searchParams.getAll('g')).toEqual(['beta']);
+    expect(refreshedUrl.searchParams.get('claim.plan')).toBe('pro');
+    await expect(client.getFlags()).resolves.toEqual({ Updated: true });
+  });
+
   it('should respect connectTimeout', async () => {
     // Mock a fetch that simulates timeout via AbortSignal
     const slowFetch = vi.fn().mockImplementation((url, options) => {
