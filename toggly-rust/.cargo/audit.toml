@@ -21,12 +21,13 @@ ignore = [
     # for a release that drops h2 0.3, or re-evaluate reachability).
     "RUSTSEC-2026-0258",
 
-    # RUSTSEC-2026-0594: cookie private nonces can repeat after fork.
-    # cookie 0.18.x is patched (>=0.18.3) via rocket/axum-test; the remaining
-    # hit is cookie 0.16.2 pulled by actix-web 4.19 (toggly-actix). No patched
-    # 0.16.x line exists — actix-web still pins cookie ~0.16. Host apps that
-    # fork after setting private cookies are out of scope for the SDK itself.
-    # Owner: alex@ops.ai. Review by: 2027-02-28 (re-check actix-web for a
-    # cookie 0.18+ bump).
+    # RUSTSEC-2026-0594: cookie PrivateJar nonce reuse after fork. Patched
+    # line is ">=0.18.3" only. actix-web 4.20.0 (latest 4.x as of 2026-11-23)
+    # still depends on cookie ^0.16 and resolves to 0.16.2 with no patched
+    # 0.16.x release. Direct dependents that accept 0.18.x (axum-test,
+    # rocket_http) are refreshed to cookie 0.18.3 in Cargo.lock. Advisory
+    # reachability requires fork + PrivateJar; toggly-actix does not call
+    # PrivateJar. Owner: alex@ops.ai. Review by: 2027-02-28 (re-check
+    # actix-web for a release that moves to cookie >=0.18.3).
     "RUSTSEC-2026-0594",
 ]

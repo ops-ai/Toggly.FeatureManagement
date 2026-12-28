@@ -430,6 +430,7 @@ jobs:
             --disableAssembly
             --disableRubygems
             --disableBundleAudit
+            --disableCargoAudit
             --disableNodeJS
             --disableNodeAudit
             --disablePyPkg
