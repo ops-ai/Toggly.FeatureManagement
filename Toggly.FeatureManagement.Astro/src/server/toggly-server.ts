@@ -541,7 +541,8 @@ export class TogglyServer implements TogglyClient {
     const cache = await this.ensureCache();
     const entityContext = normalizeEntityContext(entity, kind);
 
-    if (this.config.enableVariants) {
+    // Without an app key, the snapshot contains flagDefaults and no definitions.
+    if (!this.config.appKey || this.config.enableVariants) {
       const results = keys.map((key) => {
         const value = cache.flags[key];
         return typeof value === 'boolean' ? value : false;

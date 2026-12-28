@@ -113,7 +113,7 @@
     "@ops-ai/toggly-local-gates": "^1.0.1",
     "@ops-ai/toggly-segments": "^0.1.0",
     "@ops-ai/toggly-signed-defs": "^1.2.7",
-    "ws": "^8.22.1"
+    "ws": "^8.23.0"
   },
   "peerDependencies": {
     "electron": ">=28",
@@ -132,7 +132,7 @@
     "@types/react": "^18.3.28",
     "@types/ws": "^8.18.1",
     "@vitest/coverage-v8": "^3.2.7",
-    "electron": "^45.4.1",
+    "electron": "^45.8.2",
     "react": "^18.3.1",
     "tsup": "^8.5.1",
     "typescript": "^5.9.3",

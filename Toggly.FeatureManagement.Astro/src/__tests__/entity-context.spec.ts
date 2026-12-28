@@ -80,6 +80,8 @@ describe('Entity context evaluation', () => {
   it('evaluates entity gates with matching attributes', async () => {
     const server = createServer();
     await expect(server.getFlag('EntityGated', false, orderContext)).resolves.toBe(true);
+    await expect(server.evaluateGate(['EntityGated'], 'all', false, orderContext)).resolves.toBe(true);
+    await expect(server.evaluateGate(['EntityGated'])).resolves.toBe(false);
   });
 
   it('fails closed when a mapped entity is missing the rule attribute', async () => {

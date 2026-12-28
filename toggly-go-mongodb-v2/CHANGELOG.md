@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.3
+
+2026-12-21
+
+### Changed
+- MongoDB Go Driver v2 **2.11.0** (from 2.10.0).
+
 ## 0.2.2
 
 2026-11-09

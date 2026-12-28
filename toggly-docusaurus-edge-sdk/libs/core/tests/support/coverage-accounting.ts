@@ -32,7 +32,7 @@ export function verifyCoverageAccounting(packageRoot: string, extension: 'ts' | 
     const result = spawnSync(process.execPath, [
       join(packageRoot, 'node_modules/vitest/vitest.mjs'), 'run',
       '--config', join(packageRoot, 'vitest.config.ts'), '--root', fixture,
-      '--coverage', '--pool=forks', '--maxWorkers=1', '--minWorkers=1',
+      '--coverage', '--pool=forks', '--maxWorkers=1',
     ], { cwd: fixture, encoding: 'utf8', timeout: 30000 });
     assert.ifError(result.error);
     const report = readFileSync(join(fixture, 'coverage/lcov.info'), 'utf8');

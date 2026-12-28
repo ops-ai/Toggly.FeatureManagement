@@ -519,7 +519,7 @@ test('Vue declares vue as a peer and packed hosts prove floor plus latest', () =
     'utf8',
   );
   assert.match(hostScript, /directory: 'vue-3\.2',\s*version: '3\.2\.45'/);
-  assert.match(hostScript, /directory: 'vue-3\.5',\s*version: '3\.5\.44'/);
+  assert.match(hostScript, /directory: 'vue-3\.5',\s*version: '3\.5\.48'/);
 
   const floorHost = JSON.parse(
     readFileSync(
@@ -540,7 +540,7 @@ test('Vue declares vue as a peer and packed hosts prove floor plus latest', () =
     ),
   );
   assert.equal(floorHost.devDependencies.vue, '3.2.45');
-  assert.equal(latestHost.devDependencies.vue, '3.5.44');
+  assert.equal(latestHost.devDependencies.vue, '3.5.48');
 
   const browserHosts = selectAnalysis('Vue');
   assert.equal(browserHosts.runBrowserHosts, 'true');
@@ -617,7 +617,7 @@ test('runs Astro packed hosts for majors 5/6/7 across Node 22/24/26', () => {
     new URL('../../Toggly.FeatureManagement.Astro/tests/run-packed-host.mjs', import.meta.url),
     'utf8',
   );
-  assert.match(packedHost, /astro: '7\.4\.12'/);
+  assert.match(packedHost, /astro: '7\.5\.3'/);
 });
 
 test('classifies the JavaScript packed browser harness as test code in both scanners', () => {

@@ -27,7 +27,7 @@
     "dev": "tsc --watch",
     "clean": "rm -rf dist",
     "typecheck": "tsc --noEmit",
-    "lint": "eslint src --ext .ts",
+    "lint": "eslint src",
     "test": "vitest run",
     "test:watch": "vitest --watch",
     "test:coverage": "vitest run --coverage",
@@ -56,11 +56,11 @@
     "@ops-ai/toggly-signed-defs": "^1.2.3"
   },
   "devDependencies": {
-    "@vitest/coverage-v8": "^1.6.0",
-    "esbuild": "^0.25.10",
+    "@vitest/coverage-v8": "^5.1.2",
+    "esbuild": "^0.28.2",
     "playwright": "^1.58.2",
-    "typescript": "^5.3.3",
-    "vitest": "^1.6.0"
+    "typescript": "^5.9.3",
+    "vitest": "^5.1.2"
   },
   "publishConfig": {
     "access": "public"

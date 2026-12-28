@@ -25,9 +25,9 @@
 	<ItemGroup>
 		<PackageReference Include="ConcurrentHashSet" Version="1.*" />
 		<PackageReference Include="Google.Protobuf" Version="3.36.2" />
-		<PackageReference Include="Grpc.Net.Client" Version="2.85.0" />
-		<PackageReference Include="Grpc.Net.ClientFactory" Version="2.85.0" />
-		<PackageReference Include="Grpc.Net.Client.Web" Version="2.85.0" />
+		<PackageReference Include="Grpc.Net.Client" Version="2.60.0" />
+		<PackageReference Include="Grpc.Net.ClientFactory" Version="2.60.0" />
+		<PackageReference Include="Grpc.Net.Client.Web" Version="2.60.0" />
 		<PackageReference Include="Grpc.Tools" Version="2.85.0">
 			<PrivateAssets>all</PrivateAssets>
 			<IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
@@ -38,10 +38,10 @@
 			<PrivateAssets>all</PrivateAssets>
 			<IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
 		</PackageReference>
-		<PackageReference Include="Websocket.Client" Version="5.5.1" />
+		<PackageReference Include="Websocket.Client" Version="5.0.0" />
 	</ItemGroup>
 
-	<!-- WebPubSub 1.7.0 requires Azure.Core >= 1.63; keep 1.6.0 on older TFMs so Azure.Core stays at 1.50. -->
+	<!-- WebPubSub 1.7.x requires Azure.Core >= 1.63; keep 1.6.0 on older TFMs so Azure.Core stays at 1.50. -->
 	<ItemGroup Condition="'$(TargetFramework)' != 'net10.0' AND '$(TargetFramework)' != 'net11.0'">
 		<PackageReference Include="Azure.Messaging.WebPubSub" Version="1.6.0" />
 	</ItemGroup>

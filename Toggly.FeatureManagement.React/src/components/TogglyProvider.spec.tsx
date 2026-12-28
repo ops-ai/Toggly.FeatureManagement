@@ -3,6 +3,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import createTogglyProvider from './TogglyProvider';
 import { context } from '../contexts/toggly.context';
+import { useFeatureFlag } from '../hooks/useFeatureFlag';
 
 // Mock fetch for API-based tests
 const mockFetch = jest.fn();
@@ -11,7 +12,9 @@ const mockFetch = jest.fn();
 describe('createTogglyProvider', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    localStorage.clear();
     jest.spyOn(console, 'warn').mockImplementation(() => {});
+    jest.spyOn(console, 'error').mockImplementation(() => {});
   });
 
   afterEach(() => {
@@ -170,5 +173,58 @@ describe('createTogglyProvider', () => {
     await waitFor(() => {
       expect(screen.getByTestId('api')).toHaveTextContent('true');
     });
+  });
+
+  it('evaluates flags from a mocked evaluated-signed definitions payload through provider hooks', async () => {
+    const payload = {
+      defs: {
+        NewCheckout: true,
+        LegacyBanner: false,
+      },
+    };
+    mockFetch.mockImplementation(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      expect(url).toContain('/evaluated-signed/');
+      expect(url).toContain('provider-hooks-key');
+      return {
+        ok: true,
+        status: 200,
+        statusText: 'OK',
+        headers: { get: () => null },
+        json: async () => payload,
+        text: async () => JSON.stringify(payload),
+      };
+    });
+
+    const TogglyProvider = await createTogglyProvider({
+      enableTelemetry: false,
+      appKey: 'provider-hooks-key',
+      environment: 'Production',
+      enableLiveUpdates: false,
+      persistCache: false,
+      featureDefaults: { NewCheckout: false, LegacyBanner: true },
+    });
+
+    function FlagProbe({ featureKey }: { featureKey: string }) {
+      const { isEnabled, isLoading } = useFeatureFlag(featureKey);
+      return (
+        <span data-testid={featureKey}>
+          {isLoading ? 'loading' : isEnabled ? 'on' : 'off'}
+        </span>
+      );
+    }
+
+    render(
+      <TogglyProvider>
+        <FlagProbe featureKey="NewCheckout" />
+        <FlagProbe featureKey="LegacyBanner" />
+      </TogglyProvider>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('NewCheckout')).toHaveTextContent('on');
+      expect(screen.getByTestId('LegacyBanner')).toHaveTextContent('off');
+    });
+    expect(mockFetch).toHaveBeenCalled();
   });
 });

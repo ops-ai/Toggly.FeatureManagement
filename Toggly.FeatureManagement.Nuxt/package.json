@@ -2,7 +2,7 @@
   "name": "toggly-nuxt-sdk",
   "version": "1.0.0",
   "private": true,
-  "description": "Toggly Feature Flags SDK for Nuxt 3 - Monorepo",
+  "description": "Toggly Feature Flags SDK for Nuxt 3 and 4 - Monorepo",
   "scripts": {
     "build": "pnpm -r --filter \"./nuxt-*\" build",
     "build:core": "pnpm --filter @ops-ai/nuxt-toggly-core build",

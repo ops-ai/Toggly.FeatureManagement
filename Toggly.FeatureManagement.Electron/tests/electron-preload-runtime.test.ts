@@ -127,6 +127,8 @@ function withoutKnownElectronInfrastructureDiagnostics(stderr: string): string {
   // connection attempts even when the BrowserWindow and preload run successfully
   // under Xvfb. Electron 45 also probes the system bus socket and moved the
   // object_proxy.cc line number; keep every other stderr line visible.
+  // Electron 45.7+ can also emit a transient X11 presenter diagnostic under
+  // Xvfb when the hidden BrowserWindow paints; preload still succeeds.
   return withoutMacDisplayDiagnostic
     .replace(
       /^\[\d+:\d{4}\/\d{6}\.\d+:ERROR:dbus\/bus\.cc:\d+\] Failed to connect to the bus: Could not parse server address: Unknown address type \(examples of valid types are "tcp" and on UNIX "unix"\)\r?\n?/gm,
@@ -140,6 +142,10 @@ function withoutKnownElectronInfrastructureDiagnostics(stderr: string): string {
       /^\[\d+:\d{4}\/\d{6}\.\d+:ERROR:dbus\/object_proxy\.cc:\d+\] Failed to call method: org\.freedesktop\.DBus\.NameHasOwner: object_path= \/org\/freedesktop\/DBus: unknown error type: \r?\n?/gm,
       '',
     )
+    .replace(
+      /^\[\d+:\d{4}\/\d{6}\.\d+:ERROR:ui\/base\/x\/x11_software_bitmap_presenter\.cc:\d+\] XGetWindowAttributes failed for window \d+\r?\n?/gm,
+      '',
+    )
 }
 
 describe('Electron preload runtime', () => {
@@ -149,6 +155,7 @@ describe('Electron preload runtime', () => {
       '[123:1102/121005.538070:ERROR:dbus/bus.cc:406] Failed to connect to the bus: Failed to connect to socket /run/dbus/system_bus_socket: Connection refused',
       '[123:0912/233533.012923:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: ',
       '[123:1102/121005.580963:ERROR:dbus/object_proxy.cc:589] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: ',
+      '[3146:1214/121618.045587:ERROR:ui/base/x/x11_software_bitmap_presenter.cc:147] XGetWindowAttributes failed for window 2097154',
       'unexpected preload diagnostic',
     ].join('\n')
 

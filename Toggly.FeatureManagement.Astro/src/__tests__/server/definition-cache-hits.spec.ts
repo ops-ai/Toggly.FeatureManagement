@@ -199,7 +199,7 @@ describe('Astro server definition cache hit telemetry', () => {
       'User-Agent': sdkUserAgent(),
     })
     expect(sdkUserAgent()).toBe(`toggly-astro/${SDK_VERSION}`)
-    expect(SDK_VERSION).toBe('1.22.0')
+    expect(SDK_VERSION).toBe('1.22.1')
 
     const body = JSON.parse(String((init as RequestInit).body))
     expect(body.definitionCacheMisses).toBe(1)
