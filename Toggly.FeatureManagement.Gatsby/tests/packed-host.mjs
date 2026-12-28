@@ -20,7 +20,7 @@ if (reporterTarball) {
   assert.ok(statSync(reporterTarball).isFile(), 'local reporter override must be an existing tarball');
   console.log('LOCAL_TELEMETRY_TARBALL: registry acceptance pending');
 }
-const currentGatsby = '5.16.1';
+const currentGatsby = '5.16.2';
 const reactMajor = process.env.GATSBY_REACT_MAJOR === '19' ? '19' : '18';
 const reactVersions = {
   18: { react: '18.3.1', reactDom: '18.3.1', typesReact: '18.3.28' },
