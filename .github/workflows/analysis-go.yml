@@ -668,12 +668,11 @@ jobs:
         uses: dependency-check/Dependency-Check_Action@main
         with:
           project: 'toggly-sdks-go'
-          path: |
-            toggly-go
-            toggly-go-mongodb-v2
+          path: 'toggly-go'
           format: 'ALL'
           args: >-
             --failOnCVSS 7
+            --scan toggly-go-mongodb-v2
             --nvdApiKey ${{ secrets.NVD_API_KEY }}
             --enableExperimental
             --disableAssembly

@@ -360,12 +360,15 @@ jobs:
         continue-on-error: true
 
   # Flutter SDKs are covered by analysis-flutter.yml (tests, Sonar, OWASP).
+  # force_analysis is required because tag pushes keep github.event_name=push in
+  # the reusable workflow, which would otherwise skip the full analysis path.
   gates:
     needs: validate
     if: needs.validate.outputs.action == 'publish'
     uses: ./.github/workflows/analysis-flutter.yml
     with:
       run_reporting: true
+      force_analysis: true
     secrets: inherit
 
   # Branch dispatch: validate, test, then push a signed tag. Tag push triggers publish via OIDC.

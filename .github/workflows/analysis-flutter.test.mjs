@@ -48,7 +48,7 @@ function expression(source, key) {
 // with hyphens. Missing reporting inputs are distinct from boolean false.
 function evaluate(source, context = {}) {
   return runInNewContext(source.replace(/\.([a-zA-Z_][\w]*-[\w-]+)/g, '["$1"]'), {
-    inputs: { run_reporting: '', bootstrap_server_main: false },
+    inputs: { run_reporting: '', bootstrap_server_main: false, force_analysis: false },
     github: { event_name: 'pull_request', event: { pull_request: { head: { repo: { fork: false } } } } },
     toJSON: JSON.stringify, always: () => true, success: () => true,
     failure: () => false, cancelled: () => false,
@@ -296,22 +296,36 @@ function assertPreservedWorkflow(source = workflow) {
   // Independently derived from the original OPS-1773 base a0535a5, applying
   // only the remote-action-ref normalization above to the bounded job bodies.
   for (const [name, expected] of [
-    ['provider-server-main', 'd86f3f95c30a9b952368c275c80abea079b619ae4e0f146096deeacf36417cf5'],
-    ['build-platforms', '61ac8fe87975f67986f441a00c0d4931855ccea0a80884aeafcdebba11b699c2'],
-    ['smoke-test', 'c9dc0174462a463076a0063da63b6a382ed24673ded0d674eebfac0996916c6b'],
-    ['secure-storage-version-matrix', 'b6920b5e3c4b0c074cac4030a4465ba3ca006ffc2e0f01682260200b503e4338'],
+    ['provider-server-main', '06820a3c2f427a675ea6c43e3553c5742e8d6398602972be5f1ec46243269582'],
+    ['build-platforms', '66f9888c50256af2ca7f12299f9e5aab4662265e7a8051b26c15a3e5bbfc0262'],
+    ['smoke-test', '21b0dc93fa0c0c518f375aa9118ca25809d0f90d60a8d68a4c46759e6693bca5'],
+    ['secure-storage-version-matrix', '5416fca071c85e1a0f0d491f9a990d0fbcced54e3b472f2462beda5e27e0b56c'],
   ]) assert.equal(preservationHash(job(name, source)), expected, name);
-  assert.equal(preservationHash(job('analyze-providers', source).split('    steps:')[0]), '4fae063b0bcc707f6c9cd3b82d1da514f74219fe3ffe435e51ec10e75e43285a');
-  assert.equal(preservationHash(job('analyze-providers', source).split('      - name: Resolve Sonar project version\n')[0]), '826239d2e91af9b369e808dc61392dea6c2a85534e7df67106a9eb3d337d6d5a');
+  assert.equal(preservationHash(job('analyze-providers', source).split('    steps:')[0]), 'b311bc204ecdf04cd037dddbfd049ef0adb8b07b715a475405e37dd65dbfc94e');
+  assert.equal(preservationHash(job('analyze-providers', source).split('      - name: Resolve Sonar project version\n')[0]), '4da70713c14432f359e1e4ff0450ec7ae63b5ad299c2c5b9a42b6add3cfa98a2');
 }
 
 test('main baseline platform smoke and plugin major jobs preserve semantics across action ref updates', () => {
   assertPreservedWorkflow();
   for (const [eventName, bootstrap, expected] of [['push', false, true], ['workflow_dispatch', true, true], ['workflow_dispatch', false, false], ['pull_request', true, false], ['workflow_call', true, false]]) {
-    assert.equal(evaluate(expression(job('provider-server-main'), 'if'), { inputs: { bootstrap_server_main: bootstrap }, github: { event_name: eventName } }), expected);
+    assert.equal(evaluate(expression(job('provider-server-main'), 'if'), { inputs: { bootstrap_server_main: bootstrap, force_analysis: false }, github: { event_name: eventName } }), expected);
   }
-  for (const context of [{ inputs: { bootstrap_server_main: true } }, { github: { event_name: 'push' } }]) {
+  for (const context of [
+    { inputs: { run_reporting: '', bootstrap_server_main: true, force_analysis: false } },
+    { inputs: { run_reporting: '', bootstrap_server_main: false, force_analysis: false }, github: { event_name: 'push' } },
+  ]) {
     for (const name of [...requiredJobs, 'summary']) assert.equal(evaluate(expression(job(name), 'if'), context), false, name);
+  }
+});
+
+test('release force_analysis runs full analysis on push callers and skips the develop baseline', () => {
+  const pushRelease = {
+    inputs: { bootstrap_server_main: false, force_analysis: true, run_reporting: true },
+    github: { event_name: 'push' },
+  };
+  assert.equal(evaluate(expression(job('provider-server-main'), 'if'), pushRelease), false);
+  for (const name of ['analyze', 'dependency-check', 'dependency-check-providers', 'summary']) {
+    assert.equal(evaluate(expression(job(name), 'if'), pushRelease), true, name);
   }
 });
 
