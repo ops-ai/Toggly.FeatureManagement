@@ -490,6 +490,28 @@ describe('TogglyServer', () => {
   });
 
   describe('evaluateGate', () => {
+    it('renders gates from a prerendered snapshot without fetching definitions', async () => {
+      const server = new TogglyServer({ flagDefaults: { Visible: true, Hidden: false } }, true);
+      for (const key of ['Visible', 'Hidden', 'Missing']) {
+        expect(await server.evaluateGate([key])).toBe(await server.getFlag(key));
+      }
+      expect(await server.evaluateGate(['Visible', 'Hidden'], 'any')).toBe(true);
+      expect(await server.evaluateGate(['Visible', 'Missing'], 'all')).toBe(false);
+      expect(await server.evaluateGate(['Visible', 'Hidden'], 'all', true)).toBe(true);
+      expect(await server.evaluateGate(['Visible', 'Missing'], 'any', true)).toBe(false);
+      expect(mockFetch).not.toHaveBeenCalled();
+    });
+
+    it('keeps fetched definitions authoritative when defaults disagree', async () => {
+      const server = new TogglyServer({
+        appKey: 'test-key',
+        flagDefaults: { F1: false, F3: true, Absent: true },
+      });
+      expect(await server.evaluateGate(['F1'])).toBe(true);
+      expect(await server.evaluateGate(['F3'])).toBe(false);
+      expect(await server.evaluateGate(['Absent'])).toBe(false);
+    });
+
     beforeEach(() => {
       mockFetch.mockResolvedValue(
         createDefsResponse({ F1: true, F2: true, F3: false })
