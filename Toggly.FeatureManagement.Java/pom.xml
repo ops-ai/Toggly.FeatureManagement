@@ -318,7 +318,10 @@
                     <configuration>
                         <publishingServerId>central</publishingServerId>
                         <autoPublish>true</autoPublish>
+                        <!-- Keep waiting until Central publishes (not only upload/validate).
+                             Plugin default waitMaxTime is 1800s; OPS-2111 saw ~1h45m publish lag. -->
                         <waitUntil>published</waitUntil>
+                        <waitMaxTime>10800</waitMaxTime>
                     </configuration>
                 </plugin>
 
