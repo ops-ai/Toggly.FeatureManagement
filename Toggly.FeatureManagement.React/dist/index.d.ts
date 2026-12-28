@@ -1,10 +1,22 @@
 /// <reference types="react" />
 import * as React from 'react';
 import React__default, { ReactNode } from 'react';
+import { FeatureUsageScope } from '@ops-ai/toggly-client-telemetry';
+export { FeatureUsageScope } from '@ops-ai/toggly-client-telemetry';
 import * as _ops_ai_toggly_hooks_types from '@ops-ai/toggly-hooks-types';
-import { TogglyEvaluationContext, EvaluatedDefinitions, Hook, TogglyEntityContext } from '@ops-ai/toggly-hooks-types';
+import { TogglyEntityContext, TogglyEvaluationContext, EvaluatedDefinitions, Hook } from '@ops-ai/toggly-hooks-types';
 export { EvaluatedDefinitions, TogglyEntityContext, isEntityGate, mapEntityContext, normalizeEntityContext, registerContext } from '@ops-ai/toggly-hooks-types';
 import { LocalGate } from '@ops-ai/toggly-local-gates';
+
+/**
+ * Soft-decode resolved feature values by declared FeatureValueType (OPS-2102).
+ * Never throws for shape alone; never returns a wrong-typed value.
+ *
+ * Local copy of `@ops-ai/toggly-eval`'s `feature-value-codec.ts`: this package
+ * does not otherwise depend on `toggly-eval`, so the handful of pure decode
+ * helpers are duplicated here to avoid adding a new runtime dependency.
+ */
+type FeatureValueType = 'boolean' | 'string' | 'number' | 'json' | 'datetime';
 
 /**
  * Assigned variant for a feature (aligned with @ops-ai/feature-flags-toggly).
@@ -20,6 +32,8 @@ interface EvaluatedVariantDef {
     enabled: boolean;
     variant?: string;
     configurationValue?: unknown;
+    /** Declared catalog value type (OPS-2102); legacy catalogs omit it. */
+    valueType?: FeatureValueType;
 }
 
 /** Partial targeting update; an explicit identity update clears an omitted token. */
@@ -94,9 +108,14 @@ interface TogglyService {
     isFeatureOff: (featureKey: string, context?: TogglyEntityContextInput, kind?: string) => Promise<boolean>;
     getVariant: (featureKey: string) => VariantResult | null;
     getVariantValue: <T = unknown>(featureKey: string, isT?: (v: unknown) => v is T) => T | null;
+    getStringValue: (featureKey: string, context?: TogglyEntityContextInput, kind?: string) => Promise<string | null>;
+    getNumberValue: (featureKey: string, context?: TogglyEntityContextInput, kind?: string) => Promise<number | null>;
+    getJsonValue: (featureKey: string, context?: TogglyEntityContextInput, kind?: string) => Promise<unknown>;
+    getDateTimeValue: (featureKey: string, context?: TogglyEntityContextInput, kind?: string) => Promise<Date | null>;
     /** @internal Silent projection for cached UI state or an already evaluated component gate. */
     _getVariantSnapshot?: (featureKey: string) => VariantResult | null;
     recordUsage: (featureKey: string, variant?: string) => void;
+    use: <T>(featureKey: string, fn: (scope: FeatureUsageScope) => Promise<T>, variant?: string) => Promise<T>;
     recordView: (featureKey: string, variant?: string) => void;
     incrementCounter: (metricKey: string, value?: number) => void;
     setGauge: (metricKey: string, value: number) => void;
@@ -113,6 +132,11 @@ type TogglyEntityContextInput = TogglyEntityContext | Record<string, unknown> | 
 declare class Toggly implements TogglyService {
     private _config;
     private _features;
+    /** Evaluated-signed defs when enableVariants (entity gates + per-call context). */
+    private _entityEvaluatedFeatures;
+    /** Avoid skipping entity-rail fetch when variant flags were hydrated from cache. */
+    private _entityEvaluatedFeaturesSynced;
+    private _entityEvaluatedFeaturesLoadPromise;
     private _variants;
     private _loadingFeatures;
     private readonly _hookExecutor;
@@ -159,6 +183,11 @@ declare class Toggly implements TogglyService {
     private _contextCacheKey;
     private _bodyCacheKey;
     private _revisionScope;
+    private _buildDefinitionsUrl;
+    private _entityRailRevision;
+    private _loadEntityEvaluatedFeatures;
+    private _runEntityEvaluatedFeaturesLoad;
+    private _syncEntityEvaluatedFeaturesIfNeeded;
     setContext: (context: TogglyContextUpdate) => Promise<void>;
     _loadFeatures: (forceRefresh?: boolean, options?: {
         strict?: boolean;
@@ -188,6 +217,24 @@ declare class Toggly implements TogglyService {
      */
     getVariantValue<T = unknown>(featureKey: string, isT?: (v: unknown) => v is T): T | null;
     /**
+     * Resolve one typed flag value (OPS-2102).
+     *
+     * - Not enabled → `null`.
+     * - Declared `valueType` (from the evaluated envelope; legacy catalogs omit
+     *   it) mismatching `decode`'s own type soft-nulls instead of throwing.
+     * - Source value: the evaluated envelope's `value`, else its
+     *   `configurationValue`, else the assigned variant's `configurationValue`.
+     */
+    private readonly _resolveTypedValue;
+    /** Typed getter for `string` flag values. Returns `null` when disabled, unset, or mistyped. */
+    getStringValue: (featureKey: string, context?: TogglyEntityContextInput, kind?: string) => Promise<string | null>;
+    /** Typed getter for `number` flag values. Returns `null` when disabled, unset, or mistyped. */
+    getNumberValue: (featureKey: string, context?: TogglyEntityContextInput, kind?: string) => Promise<number | null>;
+    /** Typed getter for `json` flag values (object/array). Returns `null` when disabled, unset, or mistyped. */
+    getJsonValue: (featureKey: string, context?: TogglyEntityContextInput, kind?: string) => Promise<unknown>;
+    /** Typed getter for `datetime` flag values, decoded to a `Date`. Returns `null` when disabled, unset, or mistyped. */
+    getDateTimeValue: (featureKey: string, context?: TogglyEntityContextInput, kind?: string) => Promise<Date | null>;
+    /**
      * Subscribe to feature (and variant) data updates after HTTP refresh or WebSocket-driven reload.
      * @returns Unsubscribe function.
      */
@@ -209,6 +256,7 @@ declare class Toggly implements TogglyService {
     clearFeatureFlagsCache(): void;
     /** Record explicit usage without evaluating a feature. */
     recordUsage(featureKey: string, variant?: string): void;
+    use<T>(featureKey: string, fn: (scope: FeatureUsageScope) => Promise<T>, variant?: string): Promise<T>;
     /** Record a view without evaluating a feature. */
     recordView(featureKey: string, variant?: string): void;
     incrementCounter(metricKey: string, value?: number): void;
@@ -234,6 +282,11 @@ declare const context: React.Context<TogglyContext>;
 declare const Provider: React.Provider<TogglyContext>;
 declare const Consumer: React.Consumer<TogglyContext>;
 
+/**
+ * React 18–compatible render return. @types/react@19 widens ReactNode with
+ * bigint/Promise, which breaks React 18 consumer typecheck of this class.
+ */
+type CompatibleReactNode = React__default.ReactElement | string | number | boolean | null | undefined;
 type FeatureProps = {
     featureKey?: string;
     featureKeys?: string[];
@@ -272,7 +325,7 @@ declare class Feature extends React__default.Component<FeatureProps, {
     componentDidMount(): void;
     componentDidUpdate(prevProps: FeatureProps): void;
     componentWillUnmount(): void;
-    render(): string | number | boolean | Iterable<React__default.ReactNode> | React__default.JSX.Element | null | undefined;
+    render(): CompatibleReactNode;
 }
 
 declare function createTogglyProvider(config: TogglyOptions): Promise<({ children }: {
@@ -314,4 +367,5 @@ declare function useFeatureFlag(featureKey: string, options?: UseFeatureFlagOpti
  */
 declare function useFeatureGate(featureKeys: string[], options?: UseFeatureGateOptions): UseFeatureFlagResult;
 
-export { Consumer, EvaluatedVariantDef, Feature, Provider, Toggly, TogglyContext, TogglyContextUpdate, TogglyOptions, TogglyService, UseFeatureFlagOptions, UseFeatureFlagResult, UseFeatureGateOptions, VariantResult, context, createTogglyProvider, decodeVariantValue, useFeatureFlag, useFeatureGate, useVariant };
+export { Consumer, Feature, Provider, Toggly, context, createTogglyProvider, decodeVariantValue, useFeatureFlag, useFeatureGate, useVariant };
+export type { EvaluatedVariantDef, TogglyContext, TogglyContextUpdate, TogglyOptions, TogglyService, UseFeatureFlagOptions, UseFeatureFlagResult, UseFeatureGateOptions, VariantResult };

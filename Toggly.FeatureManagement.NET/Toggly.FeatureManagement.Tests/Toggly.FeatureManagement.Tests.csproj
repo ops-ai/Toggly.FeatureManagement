@@ -29,6 +29,13 @@
     <PackageReference Include="NSwag.AspNetCore" Version="14.8.0" />
     <PackageReference Include="NSwag.Generation.AspNetCore" Version="14.8.0" />
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="9.0.0" />
+    <!-- Latest pins so CI verifies forward compatibility against published low floors. -->
+    <PackageReference Include="Google.Protobuf" Version="3.37.1" />
+    <PackageReference Include="Grpc.Net.Client" Version="2.85.0" />
+    <PackageReference Include="Grpc.Net.ClientFactory" Version="2.85.0" />
+    <PackageReference Include="Grpc.Net.Client.Web" Version="2.85.0" />
+    <PackageReference Include="Websocket.Client" Version="5.5.1" />
+    <PackageReference Include="Hangfire.Core" Version="1.8.25" />
   </ItemGroup>
 
   <ItemGroup>

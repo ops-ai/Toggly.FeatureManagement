@@ -15,4 +15,21 @@
     <ProjectReference Include="../../src/Toggly.FeatureManagement.Blazor.Server/Toggly.FeatureManagement.Blazor.Server.csproj" />
     <ProjectReference Include="../../../Toggly.FeatureManagement.Client/src/Toggly.FeatureManagement.Client.Desktop/Toggly.FeatureManagement.Client.Desktop.csproj" />
   </ItemGroup>
+  <!-- Forward-compat: exercise latest ASP.NET Components patches without raising the published library floor. -->
+  <ItemGroup Condition="'$(TargetFramework)' == 'net8.0'">
+    <PackageReference Include="Microsoft.AspNetCore.Components.Web" Version="8.0.34" />
+    <PackageReference Include="Microsoft.AspNetCore.Components.Authorization" Version="8.0.34" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(TargetFramework)' == 'net9.0'">
+    <PackageReference Include="Microsoft.AspNetCore.Components.Web" Version="9.0.23" />
+    <PackageReference Include="Microsoft.AspNetCore.Components.Authorization" Version="9.0.23" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(TargetFramework)' == 'net10.0'">
+    <PackageReference Include="Microsoft.AspNetCore.Components.Web" Version="10.0.16" />
+    <PackageReference Include="Microsoft.AspNetCore.Components.Authorization" Version="10.0.16" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(TargetFramework)' == 'net11.0'">
+    <PackageReference Include="Microsoft.AspNetCore.Components.Web" Version="11.0.1" />
+    <PackageReference Include="Microsoft.AspNetCore.Components.Authorization" Version="11.0.1" />
+  </ItemGroup>
 </Project>

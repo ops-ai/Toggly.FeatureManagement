@@ -1,3 +1,12 @@
+## 1.22.1
+
+2026-12-28
+
+### Fixed
+- Astro's `<Feature>` component and `evaluateGate` now honor `flagDefaults` when
+  no app key is configured. Prerendered pages can use an existing snapshot
+  for single flags, `all`, `any` and negated gates. Missing flags default to off.
+
 ## 1.22.0
 
 2026-11-15

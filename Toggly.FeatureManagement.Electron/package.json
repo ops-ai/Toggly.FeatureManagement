@@ -113,7 +113,7 @@
     "@ops-ai/toggly-local-gates": "^1.0.1",
     "@ops-ai/toggly-segments": "^0.1.0",
     "@ops-ai/toggly-signed-defs": "^1.2.7",
-    "ws": "^8.22.1"
+    "ws": "^8.23.0"
   },
   "peerDependencies": {
     "electron": ">=28",
