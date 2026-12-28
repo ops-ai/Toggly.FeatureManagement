@@ -36,10 +36,19 @@ for fixture in caffeine servlet webflux webflux-spring7 redis-jedis5 redis-jedis
     -f "${fixture_root}/pom.xml" test
 done
 
+# Assert host fixtures resolve the same Jedis pins as the published adapters.
+# Read expected versions from the library modules so Dependabot bumps stay in sync.
+jedis5_version="$(mvn -q -DforceStdout help:evaluate -Dexpression=jedis.version -f "${SDK_ROOT}/toggly-cache-redis/pom.xml")"
+jedis8_version="$(mvn -q -DforceStdout help:evaluate -Dexpression=jedis8.version -f "${SDK_ROOT}/toggly-cache-redis-jedis8/pom.xml")"
+
 for fixture in redis-jedis5 redis-jedis8; do
-  expected_version="5.1.5"
+  expected_version="${jedis5_version}"
   if [[ "${fixture}" == "redis-jedis8" ]]; then
-    expected_version="8.0.2"
+    expected_version="${jedis8_version}"
+  fi
+  if [[ -z "${expected_version}" || "${expected_version}" == "null object or invalid expression" ]]; then
+    echo "Failed to resolve expected Jedis version for ${fixture}" >&2
+    exit 1
   fi
   tree_file="$(mktemp)"
   mvn -q -Dmaven.repo.local="${MAVEN_REPO_LOCAL}" \
