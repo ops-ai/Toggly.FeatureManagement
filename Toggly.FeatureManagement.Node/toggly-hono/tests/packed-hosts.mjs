@@ -223,9 +223,9 @@ try {
   // and 5 keep a strict declaration check with current node-server.
   for (const host of [
     { hono: '4.0.0', nodeServer: '1.14.0', skipLibCheck: true },
-    { hono: '4.13.27', nodeServer: '2.1.13', skipLibCheck: false },
-    { hono: '5.0.0', nodeServer: '2.1.13', skipLibCheck: false },
-    { hono: '5.0.4', nodeServer: '2.1.13', skipLibCheck: false },
+    { hono: '4.13.28', nodeServer: '2.2.0', skipLibCheck: false },
+    { hono: '5.0.0', nodeServer: '2.2.0', skipLibCheck: false },
+    { hono: '5.0.6', nodeServer: '2.2.0', skipLibCheck: false },
   ]) {
     writeHostFixture(hostDirectory, { skipLibCheck: host.skipLibCheck })
     run('npm', [
