@@ -616,6 +616,37 @@ jobs:
             echo "No examples directory found"
           fi
 
+  govulncheck:
+    name: govulncheck (${{ matrix.module }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        module: [toggly-go, toggly-go-mongodb-v2]
+    defaults:
+      run:
+        working-directory: ${{ matrix.module }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version: '1.26.x'
+          cache: true
+          cache-dependency-path: ${{ matrix.module }}/go.sum
+
+      - name: Download dependencies
+        run: go mod download
+
+      - name: Install govulncheck
+        run: go install golang.org/x/vuln/cmd/govulncheck@latest
+
+      - name: Run govulncheck
+        run: govulncheck ./...
+
   dependency-check:
     name: OWASP Dependency Check
     runs-on: ubuntu-latest
@@ -637,9 +668,12 @@ jobs:
         uses: dependency-check/Dependency-Check_Action@main
         with:
           project: 'toggly-sdks-go'
-          path: 'toggly-go'
+          path: |
+            toggly-go
+            toggly-go-mongodb-v2
           format: 'ALL'
           args: >-
+            --failOnCVSS 7
             --nvdApiKey ${{ secrets.NVD_API_KEY }}
             --enableExperimental
             --disableAssembly
@@ -669,7 +703,7 @@ jobs:
   summary:
     name: Analysis Summary
     runs-on: ubuntu-latest
-    needs: [test, smoke-test, current-runtime, mongodb-v2, mongodb-v2-consumer, toggly-go-consumer, sonar, sonar-mongodb-v2, build, dependency-check]
+    needs: [test, smoke-test, current-runtime, mongodb-v2, mongodb-v2-consumer, toggly-go-consumer, sonar, sonar-mongodb-v2, build, govulncheck, dependency-check]
     if: ${{ always() }}
     
     steps:
@@ -680,7 +714,7 @@ jobs:
         uses: ./.github/actions/verify-required-jobs
         with:
           needs-json: ${{ toJSON(needs) }}
-          required-jobs: test,smoke-test,current-runtime,mongodb-v2,mongodb-v2-consumer,toggly-go-consumer,build,dependency-check,sonar,sonar-mongodb-v2
+          required-jobs: test,smoke-test,current-runtime,mongodb-v2,mongodb-v2-consumer,toggly-go-consumer,build,govulncheck,dependency-check,sonar,sonar-mongodb-v2
           allow-skipped: ${{ (toJSON(inputs.run_reporting) == 'false' || github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork) && 'sonar,sonar-mongodb-v2,dependency-check' || 'none' }}
 
       - name: Generate summary
@@ -694,6 +728,7 @@ jobs:
           MONGODB_V2_CONSUMER_RESULT: ${{ needs.mongodb-v2-consumer.result }}
           TOGGLY_GO_CONSUMER_RESULT: ${{ needs.toggly-go-consumer.result }}
           BUILD_RESULT: ${{ needs.build.result }}
+          GOVULNCHECK_RESULT: ${{ needs.govulncheck.result }}
           DEPENDENCY_CHECK_RESULT: ${{ needs.dependency-check.result }}
           SONAR_RESULT: ${{ needs.sonar.result }}
           MONGODB_V2_SONAR_RESULT: ${{ needs.sonar-mongodb-v2.result }}
@@ -710,6 +745,7 @@ jobs:
             echo "- Archived MongoDB Driver v2 consumer: ${MONGODB_V2_CONSUMER_RESULT}"
             echo "- Archived core consumer: ${TOGGLY_GO_CONSUMER_RESULT}"
             echo "- Example build: ${BUILD_RESULT}"
+            echo "- govulncheck: ${GOVULNCHECK_RESULT}"
             echo "- OWASP: ${DEPENDENCY_CHECK_RESULT}"
             echo "- Core Sonar: ${SONAR_RESULT}"
             echo "- MongoDB Driver v2 Sonar: ${MONGODB_V2_SONAR_RESULT}"

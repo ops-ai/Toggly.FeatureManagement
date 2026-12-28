@@ -754,6 +754,7 @@ jobs:
           path: ${{ env.SDK_ROOT }}
           format: 'ALL'
           args: >-
+            --failOnCVSS 7
             --nvdApiKey ${{ secrets.NVD_API_KEY }}
             --enableExperimental
             --disableAssembly

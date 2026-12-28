@@ -426,6 +426,16 @@ test('excludes fixture and packaging lockfiles from the JS OWASP Node Audit scan
   assert.match(owasp, /project: \$\{\{ needs\.prepare\.outputs\.sonar_project_key \}\}/);
   const aggregate = aggregateSonarConfig();
   assert.ok(aggregate.owaspPaths.includes('Toggly.FeatureManagement.Angular/projects/ngx-feature-flags-toggly'));
+  for (const path of [
+    'Toggly.FeatureManagement.Gatsby',
+    'toggly-eval',
+    'toggly-segments',
+    'toggly-local-gates',
+    'toggly-signed-defs',
+  ]) {
+    assert.ok(aggregate.owaspPaths.split('\n').includes(path), `OWASP scan paths must include ${path}`);
+  }
+  assert.match(owasp, /--failOnCVSS 7\b/);
 });
 
 test('Gatsby packed host restores segments dist and isolates gatsby-worker diagnostics', () => {

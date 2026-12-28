@@ -34,6 +34,22 @@ for (const name of owaspWorkflows) {
       `${name} must pass --disableNodeAudit; npm's v1 audit API is not a reliable fail-close gate`,
     );
   });
+
+  test(`${name} fails the OWASP job on HIGH/CRITICAL CVEs`, () => {
+    const workflow = readWorkflow(name);
+    const dcRuns = workflow.split('Dependency-Check_Action').length - 1;
+    const failFlags = workflow.match(/--failOnCVSS 7\b/g) ?? [];
+    assert.equal(
+      failFlags.length,
+      dcRuns,
+      `${name} must pass --failOnCVSS 7 on every Dependency-Check run (default 11 lets CRITICAL pass)`,
+    );
+    assert.doesNotMatch(
+      workflow,
+      /--suppression\b/,
+      `${name} must not add blanket OWASP suppressions`,
+    );
+  });
 }
 
 const requiredExcludes = [

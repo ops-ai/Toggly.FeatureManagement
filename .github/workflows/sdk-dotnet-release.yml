@@ -10,6 +10,7 @@ on:
       - 'Toggly.FeatureManagement.Blazor/**'
       - 'Toggly.FeatureManagement.Client/**'
       - '.github/workflows/sdk-dotnet-release.yml'
+      - '.github/workflows/analysis-dotnet.yml'
       - '.github/package-registry/**'
       - '**/*.cs'
       - '**/*.csproj'
@@ -41,6 +42,7 @@ on:
 
 permissions:
   contents: read
+  security-events: write
 
 concurrency:
   group: dotnet-sdk-release
@@ -99,9 +101,18 @@ jobs:
           overwrite: false
           if-no-files-found: error
 
-  sign:
+  # .NET SDKs are covered by analysis-dotnet.yml (tests, coverage, OWASP).
+  gates:
     needs: validate
     if: needs.validate.outputs.publish == 'true'
+    uses: ./.github/workflows/analysis-dotnet.yml
+    with:
+      run_reporting: true
+    secrets: inherit
+
+  sign:
+    needs: [validate, gates]
+    if: needs.validate.outputs.publish == 'true' && needs.gates.result == 'success'
     runs-on: ubuntu-latest
     environment: nuget-publish
     permissions:

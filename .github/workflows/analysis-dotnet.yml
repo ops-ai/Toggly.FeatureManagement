@@ -553,6 +553,7 @@ jobs:
           path: 'Toggly.FeatureManagement.NET'
           format: 'ALL'
           args: >-
+            --failOnCVSS 7
             ${{ steps.dotnet_roots.outputs.args }}
             --nvdApiKey ${{ secrets.NVD_API_KEY }}
             --enableExperimental

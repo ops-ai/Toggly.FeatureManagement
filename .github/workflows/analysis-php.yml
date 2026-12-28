@@ -256,6 +256,7 @@ jobs:
           path: 'Toggly.FeatureManagement.PHP'
           format: 'ALL'
           args: >-
+            --failOnCVSS 7
             --nvdApiKey ${{ secrets.NVD_API_KEY }}
             --enableExperimental
             --disableAssembly

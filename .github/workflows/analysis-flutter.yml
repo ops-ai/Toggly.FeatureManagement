@@ -355,6 +355,7 @@ jobs:
           path: 'Toggly.FeatureManagement.Flutter/toggly'
           format: 'ALL'
           args: >-
+            --failOnCVSS 7
             --nvdApiKey ${{ secrets.NVD_API_KEY }}
             --enableExperimental
             --disableAssembly
@@ -607,6 +608,7 @@ jobs:
           path: 'Toggly.FeatureManagement.Flutter/${{ matrix.dir }}'
           format: 'ALL'
           args: >-
+            --failOnCVSS 7
             --nvdApiKey ${{ secrets.NVD_API_KEY }}
             --enableExperimental
             --disableAssembly

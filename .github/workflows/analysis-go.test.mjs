@@ -11,7 +11,7 @@ import { splitJobList } from '../actions/verify-required-jobs/verify-required-jo
 
 const workflow = readFileSync(new URL('./analysis-go.yml', import.meta.url), 'utf8');
 const verifierPath = fileURLToPath(new URL('../actions/verify-required-jobs/verify-required-jobs.mjs', import.meta.url));
-const requiredJobs = ['test', 'smoke-test', 'current-runtime', 'mongodb-v2', 'mongodb-v2-consumer', 'toggly-go-consumer', 'build', 'dependency-check', 'sonar', 'sonar-mongodb-v2'];
+const requiredJobs = ['test', 'smoke-test', 'current-runtime', 'mongodb-v2', 'mongodb-v2-consumer', 'toggly-go-consumer', 'build', 'govulncheck', 'dependency-check', 'sonar', 'sonar-mongodb-v2'];
 const reportingJobs = ['sonar', 'sonar-mongodb-v2', 'dependency-check'];
 const outcomes = [
   ['test', 'TEST_RESULT', 'Tests and lint'], ['smoke-test', 'SMOKE_RESULT', 'Smoke test'],
@@ -19,7 +19,8 @@ const outcomes = [
   ['mongodb-v2', 'MONGODB_V2_RESULT', 'MongoDB Driver v2 tests'],
   ['mongodb-v2-consumer', 'MONGODB_V2_CONSUMER_RESULT', 'Archived MongoDB Driver v2 consumer'],
   ['toggly-go-consumer', 'TOGGLY_GO_CONSUMER_RESULT', 'Archived core consumer'],
-  ['build', 'BUILD_RESULT', 'Example build'], ['dependency-check', 'DEPENDENCY_CHECK_RESULT', 'OWASP'],
+  ['build', 'BUILD_RESULT', 'Example build'], ['govulncheck', 'GOVULNCHECK_RESULT', 'govulncheck'],
+  ['dependency-check', 'DEPENDENCY_CHECK_RESULT', 'OWASP'],
   ['sonar', 'SONAR_RESULT', 'Core Sonar'], ['sonar-mongodb-v2', 'MONGODB_V2_SONAR_RESULT', 'MongoDB Driver v2 Sonar'],
 ];
 
@@ -398,5 +399,10 @@ test('existing runtime consumer coverage database example and OWASP contracts ar
   }
   assert.match(job('build'), /for example in examples\/\*\.go/);
   const owasp = step(job('dependency-check'), 'Run OWASP Dependency Check');
-  for (const arg of ['--nvdApiKey ${{ secrets.NVD_API_KEY }}', '--enableExperimental', '--disableAssembly', '--disableRubygems', '--disableBundleAudit', '--disableNodeJS', '--disableNodeAudit', '--disablePyPkg', '--disablePyDist']) assert.ok(owasp.includes(arg));
+  for (const arg of ['--failOnCVSS 7', '--nvdApiKey ${{ secrets.NVD_API_KEY }}', '--enableExperimental', '--disableAssembly', '--disableRubygems', '--disableBundleAudit', '--disableNodeJS', '--disableNodeAudit', '--disablePyPkg', '--disablePyDist']) assert.ok(owasp.includes(arg));
+  assert.match(owasp, /path: \|\n\s+toggly-go\n\s+toggly-go-mongodb-v2/);
+  const vuln = job('govulncheck');
+  assert.match(vuln, /module: \[toggly-go, toggly-go-mongodb-v2\]/);
+  assert.match(vuln, /go install golang\.org\/x\/vuln\/cmd\/govulncheck@latest/);
+  assert.match(vuln, /govulncheck \.\/\.\.\./);
 });

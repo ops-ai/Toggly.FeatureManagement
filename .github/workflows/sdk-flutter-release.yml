@@ -58,6 +58,7 @@ on:
 permissions:
   contents: write
   id-token: write
+  security-events: write
 
 concurrency:
   # GitHub cancels older *pending* runs in a group even when
@@ -358,11 +359,21 @@ jobs:
         run: flutter test
         continue-on-error: true
 
+  # Flutter SDKs are covered by analysis-flutter.yml (tests, Sonar, OWASP).
+  gates:
+    needs: validate
+    if: needs.validate.outputs.action == 'publish'
+    uses: ./.github/workflows/analysis-flutter.yml
+    with:
+      run_reporting: true
+    secrets: inherit
+
   # Branch dispatch: validate, test, then push a signed tag. Tag push triggers publish via OIDC.
   tag-and-push:
-    needs: [build-and-test, validate]
+    needs: [build-and-test, gates, validate]
     if: |
       needs.validate.outputs.action == 'publish' &&
+      needs.gates.result == 'success' &&
       github.event_name == 'workflow_dispatch' &&
       github.ref_type == 'branch'
     runs-on: ubuntu-latest
@@ -447,9 +458,10 @@ jobs:
 
   # Tag ref only: pub.dev OIDC auth requires github.ref_type == tag.
   publish:
-    needs: [build-and-test, validate]
+    needs: [build-and-test, gates, validate]
     if: |
       needs.validate.outputs.action == 'publish' &&
+      needs.gates.result == 'success' &&
       github.ref_type == 'tag'
     runs-on: ubuntu-latest
     timeout-minutes: 25

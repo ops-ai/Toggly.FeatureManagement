@@ -22,7 +22,7 @@ test("a completed immutable signing job precedes every registry publication and 
     validate,
     /name: dotnet-release-candidate\n\s+path: release-candidate\/\n\s+overwrite: false/,
   );
-  assert.match(sign, /needs: validate/);
+  assert.match(sign, /needs: \[validate, gates\]/);
   assert.match(
     sign,
     /name: signed-dotnet-packages\n\s+path: release-candidate\/\n\s+overwrite: false/,

@@ -237,6 +237,7 @@ jobs:
           format: 'XML'
           out: 'dependency-check-reports'
           args: >
+            --failOnCVSS 7
             --disableAssembly
             --disableRubygems
             --disableBundleAudit
