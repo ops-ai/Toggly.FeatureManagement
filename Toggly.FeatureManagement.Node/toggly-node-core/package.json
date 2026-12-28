@@ -64,7 +64,7 @@
   },
   "optionalDependencies": {
     "@grpc/grpc-js": "^1.14.7",
-    "@grpc/proto-loader": "^0.8.1"
+    "@grpc/proto-loader": "^0.7.15 || ^0.8.0"
   },
   "devDependencies": {
     "@grpc/grpc-js": "^1.14.7",

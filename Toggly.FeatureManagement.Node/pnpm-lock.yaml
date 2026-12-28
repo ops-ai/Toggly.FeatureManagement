@@ -198,7 +198,7 @@ importers:
         specifier: ^1.14.7
         version: 1.14.7
       '@grpc/proto-loader':
-        specifier: ^0.8.1
+        specifier: ^0.7.15 || ^0.8.0
         version: 0.8.1
 
 packages:
