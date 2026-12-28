@@ -69,14 +69,14 @@
 
         <!-- Dependency versions -->
         <spring-boot.version>3.5.16</spring-boot.version>
-        <!-- Compile baseline for MVC/WebFlux (provided); CI also proves Spring 7.0.x -->
+        <!-- Compile baseline for MVC/WebFlux (provided); CI also proves Spring 7.0.x / 7.1.x -->
         <spring.version>6.2.19</spring.version>
         <!-- Distinct from Boot BOM's spring-security.version so CI can override Framework line -->
         <toggly.spring-security.version>6.5.11</toggly.spring-security.version>
         <servlet-api.version>6.1.0</servlet-api.version>
         <caffeine.version>3.3.1</caffeine.version>
         <lettuce.version>6.9.0.RELEASE</lettuce.version>
-        <jackson.version>2.23.0</jackson.version>
+        <jackson.version>2.23.1</jackson.version>
         <slf4j.version>2.0.20</slf4j.version>
         <micrometer.version>1.17.2</micrometer.version>
         <grpc.version>1.85.1</grpc.version>
