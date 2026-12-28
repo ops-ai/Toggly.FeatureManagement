@@ -60,7 +60,7 @@
     "@ops-ai/toggly-eval": "^2.1.1",
     "@ops-ai/toggly-hooks-types": "^1.4.6",
     "@ops-ai/toggly-segments": "^0.1.0",
-    "ws": "^8.22.1"
+    "ws": "^8.23.0"
   },
   "optionalDependencies": {
     "@grpc/grpc-js": "^1.14.7",
