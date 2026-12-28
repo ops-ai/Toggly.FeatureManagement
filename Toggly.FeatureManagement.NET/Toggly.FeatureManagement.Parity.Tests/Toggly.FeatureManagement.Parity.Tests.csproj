@@ -14,6 +14,17 @@
     <PackageReference Include="FluentAssertions" Version="6.12.2" />
     <PackageReference Include="Moq" Version="4.20.72" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <!-- Latest pins so CI verifies forward compatibility against published low floors. -->
+    <PackageReference Include="Google.Protobuf" Version="3.37.1" />
+    <PackageReference Include="Grpc.Net.Client" Version="2.85.0" />
+    <PackageReference Include="Grpc.Net.ClientFactory" Version="2.85.0" />
+    <PackageReference Include="Grpc.Net.Client.Web" Version="2.85.0" />
+    <PackageReference Include="Websocket.Client" Version="5.5.1" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(TargetFramework)' == 'net10.0' OR '$(TargetFramework)' == 'net11.0'">
+    <PackageReference Include="Azure.Messaging.WebPubSub" Version="1.7.1" />
+    <PackageReference Include="Azure.Core" Version="1.65.1" />
   </ItemGroup>
 
   <!-- 2.5+ runners only ship a VSTest adapter for net6.0. netcoreapp3.1 and net5.0

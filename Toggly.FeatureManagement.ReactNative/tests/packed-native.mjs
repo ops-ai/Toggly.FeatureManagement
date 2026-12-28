@@ -8,7 +8,7 @@ import { run } from './packed-process.cjs';
 const family = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const hosts = [
   { name: 'rn70-peer-floor', fixture: 'packed-native-floor', reactNative: '0.70.15' },
-  { name: 'rn88-current', fixture: 'packed-native', reactNative: '0.88.1' },
+  { name: 'rn89-current', fixture: 'packed-native', reactNative: '0.89.1' },
 ];
 const selected = process.env.HOST
   ? hosts.filter(host => host.name === process.env.HOST)
