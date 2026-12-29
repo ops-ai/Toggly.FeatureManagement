@@ -117,3 +117,11 @@ for (const name of jsOwaspWorkflows) {
     }
   });
 }
+
+test('analysis-nuxt.yml excludes frozen Node 18 host lock from OWASP', () => {
+  const workflow = readWorkflow('analysis-nuxt.yml');
+  assert.ok(
+    workflow.includes("--exclude '**/tests/hosts/locks/3.16.2/**'"),
+    'Nuxt OWASP must skip the frozen Node 18 compatibility lock fixture',
+  );
+});

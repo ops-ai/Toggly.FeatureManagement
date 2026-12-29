@@ -25,15 +25,15 @@ overrides:
   nanoid@3: 3.3.12
   nanoid@5: 5.1.11
   '@vue/server-renderer': '>=3.5.42'
-  tar: 7.5.19
+  tar: 8.2.3
   postcss: 8.5.12
   browserslist: 4.28.7
   devalue: 5.9.3
   svgo: 4.0.2
-  shell-quote: 1.8.4
+  shell-quote: 1.12.1
   js-cookie: 3.0.7
   js-yaml: 4.3.0
-  node-forge: 1.4.0
+  node-forge: 1.6.0
   ws: 8.23.0
   parse5: 8.1.1
   domutils: 4.1.0

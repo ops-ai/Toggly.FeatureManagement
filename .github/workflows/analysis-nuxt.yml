@@ -404,6 +404,7 @@ jobs:
           restore-keys: |
             dependency-check-db-${{ runner.os }}-
 
+      # Skip frozen Node 18 host lock (tests/hosts/locks/3.16.2); not maintained.
       - name: Run OWASP Dependency Check
         uses: dependency-check/Dependency-Check_Action@main
         with:
@@ -424,6 +425,7 @@ jobs:
             --exclude '**/host-fixtures/**'
             --exclude '**/node_modules/**'
             --exclude '**/packaging/**'
+            --exclude '**/tests/hosts/locks/3.16.2/**'
 
       - name: Upload Dependency Check report
         uses: actions/upload-artifact@v7
