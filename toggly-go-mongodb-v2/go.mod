@@ -4,14 +4,14 @@ go 1.26.0
 
 require (
 	github.com/ops-ai/Toggly.FeatureManagement/toggly-go v0.13.3
-	go.mongodb.org/mongo-driver/v2 v2.11.0
+	go.mongodb.org/mongo-driver/v2 v2.5.0
 )
 
 require (
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
 	github.com/coder/websocket v1.8.15 // indirect
 	github.com/golang/snappy v0.0.4 // indirect
-	github.com/klauspost/compress v1.20.3 // indirect
+	github.com/klauspost/compress v1.20.2 // indirect
 	github.com/mileusna/useragent v1.3.5 // indirect
 	github.com/montanaflynn/stats v0.7.1 // indirect
 	github.com/redis/go-redis/v9 v9.23.0 // indirect
