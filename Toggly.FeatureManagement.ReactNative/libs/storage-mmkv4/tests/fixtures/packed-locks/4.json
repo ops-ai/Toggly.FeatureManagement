@@ -857,7 +857,7 @@
     "node_modules/@ops-ai/react-native-toggly-core": {
       "version": "1.11.1",
       "resolved": "file:core.tgz",
-      "integrity": "sha512-zvVfiqXP7BcgYcFxfmn+Ewn4grRDy1zJzu64l1aOPlbWjqY5ETMVd1UOf/HRM2ehZR+8ocmy7Vk5PHNoSvnlXQ==",
+      "integrity": "sha512-Gx0S1l8KKRUEZr+fWPkn4v2/thRUAfThDD21KVmyNu9EUhiKVYoRpEGSWip44Pkxo2BiApClVeWTujPTmvewRw==",
       "license": "MIT",
       "dependencies": {
         "@ops-ai/toggly-client-telemetry": "^1.3.0",

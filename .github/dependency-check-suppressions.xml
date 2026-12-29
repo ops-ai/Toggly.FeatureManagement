@@ -187,6 +187,26 @@
   </suppress>
   <suppress>
     <notes><![CDATA[
+    False positive (CPE name collision): pkg:pub/flutter_secure_storage_darwin
+    is the Darwin platform implementation of the Flutter secure-storage plugin.
+    Dependency-Check maps its tokens onto unrelated CPEs
+    (cpe:2.3:a:darwin:darwin, cpe:2.3:a:flutter:flutter, cpe:2.3:a:storage_project:storage)
+    and attributes CVE-2021-20291, which affects containers/storage (Go image-layer
+    unpack deadlock), not this Dart/Flutter plugin.
+    ]]></notes>
+    <packageUrl regex="true">^pkg:pub/flutter_secure_storage_darwin@.*$</packageUrl>
+    <cve>CVE-2021-20291</cve>
+  </suppress>
+  <suppress>
+    <notes><![CDATA[
+    False positive (CPE / filePath fallback): flutter_secure_storage_darwin
+    paths wrongly tied to containers/storage CVE-2021-20291 via darwin/storage CPE tokens.
+    ]]></notes>
+    <filePath regex="true">(?i).*flutter_secure_storage_darwin.*</filePath>
+    <cve>CVE-2021-20291</cve>
+  </suppress>
+  <suppress>
+    <notes><![CDATA[
     False positive (CPE / package mismatch): isar_community_flutter_libs is a
     Flutter native libs package for Isar, not the Dart SDK / pub client; wrongly
     tied to CVE-2022-3095 and CVE-2026-27704.
