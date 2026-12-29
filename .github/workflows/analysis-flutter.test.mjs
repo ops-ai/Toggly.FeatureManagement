@@ -405,7 +405,7 @@ test('core and provider runtime coverage artifacts overrides and trusted OWASP s
   assert.match(step(job('analyze-providers'), 'Apply monorepo pubspec overrides'), /cp pubspec_overrides.yaml.example pubspec_overrides.yaml\n.*cp example\/pubspec_overrides.yaml.example example\/pubspec_overrides.yaml/);
   for (const name of ['dependency-check', 'dependency-check-providers']) {
     const owasp = step(job(name), 'Run OWASP Dependency Check');
-    for (const arg of ['--failOnCVSS 7', '--nvdApiKey ${{ secrets.NVD_API_KEY }}', '--enableExperimental', '--disableAssembly', '--disableRubygems', '--disableBundleAudit', '--disableNodeJS', '--disableNodeAudit', '--disablePyPkg', '--disablePyDist']) assert.ok(owasp.includes(arg), `${name}: ${arg}`);
+    for (const arg of ['--failOnCVSS 7', '--suppression .github/dependency-check-suppressions.xml', '--nvdApiKey ${{ secrets.NVD_API_KEY }}', '--enableExperimental', '--disableAssembly', '--disableRubygems', '--disableBundleAudit', '--disableNodeJS', '--disableNodeAudit', '--disablePyPkg', '--disablePyDist']) assert.ok(owasp.includes(arg), `${name}: ${arg}`);
     assert.match(step(job(name), 'Upload Dependency Check report'), /path: reports\//);
   }
 });

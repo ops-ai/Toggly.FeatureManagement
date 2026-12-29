@@ -306,5 +306,5 @@ test('preserves Android Java matrix, Gradle checks, native telemetry coverage an
   assert.doesNotMatch(step(sonar, 'SonarQube Server Scan'), /sonar\.branch\.name/);
   assert.match(step(sonar, 'SonarQube Server Scan'), /-Dsonar.dependencyCheck.reportPath=dependency-check-reports\/dependency-check-report.xml/);
   const owasp = step(job('dependency-check'), 'Run OWASP Dependency Check');
-  for (const arg of ['--disableAssembly', '--disableRubygems', '--disableBundleAudit', '--disableNodeJS', '--disableNodeAudit', '--disablePyPkg', '--disablePyDist']) assert.ok(owasp.includes(arg));
+  for (const arg of ['--failOnCVSS 7', '--suppression .github/dependency-check-suppressions.xml', '--disableAssembly', '--disableRubygems', '--disableBundleAudit', '--disableNodeJS', '--disableNodeAudit', '--disablePyPkg', '--disablePyDist']) assert.ok(owasp.includes(arg));
 });

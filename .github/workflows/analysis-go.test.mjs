@@ -414,7 +414,7 @@ test('existing runtime consumer coverage database example and OWASP contracts ar
   assert.match(forwardCompat, /GLIBC_TUNABLES: glibc\.pthread\.rseq=1/);
   assert.match(job('build'), /for example in examples\/\*\.go/);
   const owasp = step(job('dependency-check'), 'Run OWASP Dependency Check');
-  for (const arg of ['--failOnCVSS 7', '--scan toggly-go-mongodb-v2', '--nvdApiKey ${{ secrets.NVD_API_KEY }}', '--enableExperimental', '--disableAssembly', '--disableRubygems', '--disableBundleAudit', '--disableNodeJS', '--disableNodeAudit', '--disablePyPkg', '--disablePyDist']) assert.ok(owasp.includes(arg));
+  for (const arg of ['--failOnCVSS 7', '--suppression .github/dependency-check-suppressions.xml', '--scan toggly-go-mongodb-v2', '--nvdApiKey ${{ secrets.NVD_API_KEY }}', '--enableExperimental', '--disableAssembly', '--disableRubygems', '--disableBundleAudit', '--disableNodeJS', '--disableNodeAudit', '--disablePyPkg', '--disablePyDist']) assert.ok(owasp.includes(arg));
   assert.match(owasp, /path: 'toggly-go'/);
   const vuln = job('govulncheck');
   assert.match(vuln, /module: \[toggly-go, toggly-go-mongodb-v2\]/);

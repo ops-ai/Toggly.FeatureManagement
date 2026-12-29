@@ -242,6 +242,7 @@ jobs:
           out: 'dependency-check-reports'
           args: >
             --failOnCVSS 7
+            --suppression .github/dependency-check-suppressions.xml
             --disableAssembly
             --disableRubygems
             --disableBundleAudit

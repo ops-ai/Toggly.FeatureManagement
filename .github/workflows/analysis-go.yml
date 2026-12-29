@@ -769,6 +769,7 @@ jobs:
           format: 'ALL'
           args: >-
             --failOnCVSS 7
+            --suppression .github/dependency-check-suppressions.xml
             --scan toggly-go-mongodb-v2
             --nvdApiKey ${{ secrets.NVD_API_KEY }}
             --enableExperimental

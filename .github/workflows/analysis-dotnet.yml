@@ -554,6 +554,7 @@ jobs:
           format: 'ALL'
           args: >-
             --failOnCVSS 7
+            --suppression .github/dependency-check-suppressions.xml
             ${{ steps.dotnet_roots.outputs.args }}
             --nvdApiKey ${{ secrets.NVD_API_KEY }}
             --enableExperimental

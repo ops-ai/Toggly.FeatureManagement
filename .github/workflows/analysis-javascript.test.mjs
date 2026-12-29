@@ -436,6 +436,7 @@ test('excludes fixture and packaging lockfiles from the JS OWASP Node Audit scan
     assert.ok(aggregate.owaspPaths.split('\n').includes(path), `OWASP scan paths must include ${path}`);
   }
   assert.match(owasp, /--failOnCVSS 7\b/);
+  assert.ok(owasp.includes('--suppression .github/dependency-check-suppressions.xml'));
 });
 
 test('Gatsby packed host restores segments dist and isolates gatsby-worker diagnostics', () => {
