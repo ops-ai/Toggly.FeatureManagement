@@ -1,0 +1,342 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Documented OWASP Dependency-Check suppressions for confirmed CPE false positives
+  and one risk-accepted Dart/Flutter SDK tooling CVE.
+
+  Do NOT add suppressions for real npm package GHSAs that should be fixed by
+  version bumps. Every <suppress> entry must include <notes> explaining why.
+-->
+<suppressions xmlns="https://jeremylong.github.io/DependencyCheck/dependency-suppression.1.3.xsd">
+
+  <!-- ========== Go ========== -->
+
+  <suppress>
+    <notes><![CDATA[
+    False positive (CPE mismatch): github.com/coder/websocket is a Go WebSocket
+    client/server library. Dependency-Check matches it to
+    cpe:2.3:a:coder:coder (Coder remote-development product). Unrelated projects
+    that share the "coder" GitHub org / CPE vendor token.
+    Affected CVEs attributed via that CPE include CVE-2026-46354, CVE-2026-44454,
+    CVE-2026-55429, CVE-2026-55427, CVE-2024-27918, CVE-2026-55428, CVE-2026-55075,
+    CVE-2026-55076, CVE-2026-55077. Published floor stays v1.8.15 per Go low-floor
+    asserts; govulncheck is clean for this module.
+    ]]></notes>
+    <packageUrl regex="true">^pkg:golang/github\.com/coder/websocket@.*$</packageUrl>
+    <cpe>cpe:/a:coder:coder</cpe>
+  </suppress>
+  <suppress>
+    <notes><![CDATA[
+    False positive (CPE mismatch, filePath fallback): same coder/websocket vs
+    cpe:2.3:a:coder:coder collision when Dependency-Check identifies the module
+    via go.mod / module cache path instead of packageUrl.
+    ]]></notes>
+    <filePath regex="true">(?i).*[/\\]github\.com[/\\]coder[/\\]websocket.*</filePath>
+    <cpe>cpe:/a:coder:coder</cpe>
+  </suppress>
+
+  <suppress>
+    <notes><![CDATA[
+    False positive (CPE mismatch): github.com/GoogleCloudPlatform/opentelemetry-
+    operations-go/detectors/gcp is a GCP resource detector helper. Dependency-
+    Check matches it to cpe opentelemetry:opentelemetry (OpenTelemetry project /
+    collector CPE), which is not this detectors package. Suppresses CVE-2026-39883
+    and CVE-2026-24051 attributed via that wrong CPE.
+    ]]></notes>
+    <packageUrl regex="true">^pkg:golang/github\.com/GoogleCloudPlatform/opentelemetry-operations-go/detectors/gcp@.*$</packageUrl>
+    <cve>CVE-2026-39883</cve>
+    <cve>CVE-2026-24051</cve>
+  </suppress>
+  <suppress>
+    <notes><![CDATA[
+    False positive (CPE mismatch, filePath fallback): same GCP detectors package
+    wrongly tied to OpenTelemetry product CVEs when identified by module path.
+    ]]></notes>
+    <filePath regex="true">(?i).*[/\\]github\.com[/\\]GoogleCloudPlatform[/\\]opentelemetry-operations-go[/\\]detectors[/\\]gcp.*</filePath>
+    <cve>CVE-2026-39883</cve>
+    <cve>CVE-2026-24051</cve>
+  </suppress>
+  <suppress>
+    <notes><![CDATA[
+    False positive (CPE mismatch): suppress the wrong OpenTelemetry product CPE
+    on the GCP detectors Go module so further NVD entries for that CPE do not
+    reattach to this unrelated package.
+    ]]></notes>
+    <packageUrl regex="true">^pkg:golang/github\.com/GoogleCloudPlatform/opentelemetry-operations-go/detectors/gcp@.*$</packageUrl>
+    <cpe>cpe:/a:opentelemetry:opentelemetry</cpe>
+  </suppress>
+
+  <!-- ========== .NET ========== -->
+
+  <suppress>
+    <notes><![CDATA[
+    False positive (ecosystem mismatch): Google.Protobuf NuGet (C# / .NET) is
+    matched to CVE-2026-0994 / GHSA-7gcm-g887-7qv7, which affects Python
+    protobuf's json_format.ParseDict only. The C# Google.Protobuf package is not
+    vulnerable to that Python-only issue.
+    ]]></notes>
+    <packageUrl regex="true">^pkg:nuget/Google\.Protobuf@.*$</packageUrl>
+    <cve>CVE-2026-0994</cve>
+    <vulnerabilityName>GHSA-7gcm-g887-7qv7</vulnerabilityName>
+  </suppress>
+  <suppress>
+    <notes><![CDATA[
+    False positive (ecosystem mismatch, filePath fallback): Google.Protobuf NuGet
+    assemblies / nuspec paths wrongly linked to Python protobuf CVE-2026-0994.
+    ]]></notes>
+    <filePath regex="true">(?i).*Google\.Protobuf.*</filePath>
+    <cve>CVE-2026-0994</cve>
+    <vulnerabilityName>GHSA-7gcm-g887-7qv7</vulnerabilityName>
+  </suppress>
+
+  <!-- ========== Flutter / Dart CPE name collisions (Node packages) ========== -->
+
+  <suppress>
+    <notes><![CDATA[
+    False positive (CPE name collision): Dart package fake_async is matched to
+    cpe async_project:async / Node.js "async" CVE-2021-43138. Unrelated ecosystems;
+    Dart fake_async is not the npm async package.
+    ]]></notes>
+    <packageUrl regex="true">^pkg:pub/fake_async@.*$</packageUrl>
+    <cve>CVE-2021-43138</cve>
+  </suppress>
+  <suppress>
+    <notes><![CDATA[
+    False positive (CPE name collision, filePath fallback): Dart fake_async vs
+    Node async CVE-2021-43138.
+    ]]></notes>
+    <filePath regex="true">(?i).*[/\\]fake_async([/\\@].*)?$</filePath>
+    <cve>CVE-2021-43138</cve>
+  </suppress>
+
+  <suppress>
+    <notes><![CDATA[
+    False positive (CPE name collision): Dart package string_scanner is matched to
+    cpe string_project:string / Node.js "string" CVE-2017-16116. Unrelated;
+    Dart string_scanner is not the npm string package.
+    ]]></notes>
+    <packageUrl regex="true">^pkg:pub/string_scanner@.*$</packageUrl>
+    <cve>CVE-2017-16116</cve>
+  </suppress>
+  <suppress>
+    <notes><![CDATA[
+    False positive (CPE name collision, filePath fallback): Dart string_scanner vs
+    Node string CVE-2017-16116.
+    ]]></notes>
+    <filePath regex="true">(?i).*[/\\]string_scanner([/\\@].*)?$</filePath>
+    <cve>CVE-2017-16116</cve>
+  </suppress>
+
+  <suppress>
+    <notes><![CDATA[
+    False positive (CPE name collision): Dart/Flutter package
+    material_color_utilities is matched to cpe utilities_project:utilities /
+    Node.js "utilities" CVE-2023-26105. Unrelated ecosystems.
+    ]]></notes>
+    <packageUrl regex="true">^pkg:pub/material_color_utilities@.*$</packageUrl>
+    <cve>CVE-2023-26105</cve>
+  </suppress>
+  <suppress>
+    <notes><![CDATA[
+    False positive (CPE name collision, filePath fallback): material_color_utilities
+    vs Node utilities CVE-2023-26105.
+    ]]></notes>
+    <filePath regex="true">(?i).*[/\\]material_color_utilities([/\\@].*)?$</filePath>
+    <cve>CVE-2023-26105</cve>
+  </suppress>
+
+  <!-- ========== Flutter / Dart: non-SDK packages wrongly tied to SDK CVEs ========== -->
+
+  <suppress>
+    <notes><![CDATA[
+    False positive (CPE / package mismatch): Non-SDK pub package flutter_lints is
+    wrongly associated with Dart/Flutter SDK CVEs CVE-2022-3095 and CVE-2026-27704
+    via CPE. flutter_lints is a lint ruleset, not the Dart SDK or pub client.
+    ]]></notes>
+    <packageUrl regex="true">^pkg:pub/flutter_lints@.*$</packageUrl>
+    <cve>CVE-2022-3095</cve>
+    <cve>CVE-2026-27704</cve>
+  </suppress>
+  <suppress>
+    <notes><![CDATA[
+    False positive (CPE / package mismatch): leak_tracker_flutter_testing is a
+    Flutter test helper, not the Dart SDK / pub client; wrongly tied to
+    CVE-2022-3095 and CVE-2026-27704.
+    ]]></notes>
+    <packageUrl regex="true">^pkg:pub/leak_tracker_flutter_testing@.*$</packageUrl>
+    <cve>CVE-2022-3095</cve>
+    <cve>CVE-2026-27704</cve>
+  </suppress>
+  <suppress>
+    <notes><![CDATA[
+    False positive (CPE / package mismatch): jni_flutter is a JNI bridge package,
+    not the Dart SDK / pub client; wrongly tied to CVE-2022-3095 and CVE-2026-27704.
+    ]]></notes>
+    <packageUrl regex="true">^pkg:pub/jni_flutter@.*$</packageUrl>
+    <cve>CVE-2022-3095</cve>
+    <cve>CVE-2026-27704</cve>
+  </suppress>
+  <suppress>
+    <notes><![CDATA[
+    False positive (CPE / package mismatch): flutter_secure_storage and its
+    platform packages (flutter_secure_storage_*) are storage plugins, not the
+    Dart SDK / pub client; wrongly tied to CVE-2022-3095 and CVE-2026-27704.
+    ]]></notes>
+    <packageUrl regex="true">^pkg:pub/flutter_secure_storage(@|_[^@]+@).*$</packageUrl>
+    <cve>CVE-2022-3095</cve>
+    <cve>CVE-2026-27704</cve>
+  </suppress>
+  <suppress>
+    <notes><![CDATA[
+    False positive (CPE name collision): pkg:pub/flutter_secure_storage_darwin
+    is the Darwin platform implementation of the Flutter secure-storage plugin.
+    Dependency-Check maps its tokens onto unrelated CPEs
+    (cpe:2.3:a:darwin:darwin, cpe:2.3:a:flutter:flutter, cpe:2.3:a:storage_project:storage)
+    and attributes CVE-2021-20291, which affects containers/storage (Go image-layer
+    unpack deadlock), not this Dart/Flutter plugin.
+    ]]></notes>
+    <packageUrl regex="true">^pkg:pub/flutter_secure_storage_darwin@.*$</packageUrl>
+    <cve>CVE-2021-20291</cve>
+  </suppress>
+  <suppress>
+    <notes><![CDATA[
+    False positive (CPE / filePath fallback): flutter_secure_storage_darwin
+    paths wrongly tied to containers/storage CVE-2021-20291 via darwin/storage CPE tokens.
+    ]]></notes>
+    <filePath regex="true">(?i).*flutter_secure_storage_darwin.*</filePath>
+    <cve>CVE-2021-20291</cve>
+  </suppress>
+  <suppress>
+    <notes><![CDATA[
+    False positive (CPE / package mismatch): isar_community_flutter_libs is a
+    Flutter native libs package for Isar, not the Dart SDK / pub client; wrongly
+    tied to CVE-2022-3095 and CVE-2026-27704.
+    ]]></notes>
+    <packageUrl regex="true">^pkg:pub/isar_community_flutter_libs@.*$</packageUrl>
+    <cve>CVE-2022-3095</cve>
+    <cve>CVE-2026-27704</cve>
+  </suppress>
+  <suppress>
+    <notes><![CDATA[
+    False positive (CPE / package mismatch): CocoaPods Flutter 1.0.0 engine stub
+    from example/fixture Podfile.lock is wrongly associated with Dart/Flutter SDK
+    CVEs CVE-2022-3095 and CVE-2026-27704 via CPE. This pod identity is not the
+    vulnerable Dart SDK / pub client surface.
+    ]]></notes>
+    <packageUrl regex="true">^pkg:cocoapods/Flutter@.*$</packageUrl>
+    <cve>CVE-2022-3095</cve>
+    <cve>CVE-2026-27704</cve>
+  </suppress>
+  <suppress>
+    <notes><![CDATA[
+    False positive (CPE / package mismatch, filePath fallback): non-SDK Flutter/Dart
+    packages and CocoaPods Flutter stub wrongly tied to SDK CVEs CVE-2022-3095 and
+    CVE-2026-27704 (flutter_lints, leak_tracker_flutter_testing, jni_flutter,
+    flutter_secure_storage_*, isar_community_flutter_libs, Flutter pod).
+    ]]></notes>
+    <filePath regex="true">(?i).*(flutter_lints|leak_tracker_flutter_testing|jni_flutter|flutter_secure_storage|isar_community_flutter_libs|[/\\]Flutter\.podspec|cocoapods[/\\]Flutter).*</filePath>
+    <cve>CVE-2022-3095</cve>
+    <cve>CVE-2026-27704</cve>
+  </suppress>
+
+  <!-- ========== Dart / Flutter SDK tooling: documented risk acceptance ========== -->
+
+  <suppress>
+    <notes><![CDATA[
+    DOCUMENTED RISK ACCEPTANCE (not a silent ignore) — dart_software_development_kit
+    / Dart SDK constraint findings for CVE-2022-3095 and CVE-2026-27704:
+
+    - CVE-2022-3095 affects Dart &lt; 2.18. This repository requires Dart &gt;= 3.4
+      (see Flutter package environment sdk constraints), so CVE-2022-3095 does not
+      apply to our supported SDK floor.
+
+    - CVE-2026-27704 is a pub client path-traversal issue fixed in Dart 3.11 /
+      Flutter 3.41. Our packages depend on pub.dev only; per vendor advisory, pub.dev
+      dependencies are not exposed to the vulnerable local-path traversal scenario.
+      Raising the Flutter floor to 3.41 is a support-matrix decision for Alexandru.
+      Risk-accepted documented suppression until that floor decision is made.
+
+    Revisit when the Flutter/Dart support matrix moves to &gt;= 3.41 / Dart 3.11.
+    ]]></notes>
+    <packageUrl regex="true">^pkg:pub/dart_software_development_kit@.*$</packageUrl>
+    <cve>CVE-2022-3095</cve>
+    <cve>CVE-2026-27704</cve>
+  </suppress>
+  <suppress>
+    <notes><![CDATA[
+    DOCUMENTED RISK ACCEPTANCE (not a silent ignore) — suppress the Dart SDK CPE
+    cpe:/a:dart:dart_software_development_kit when Dependency-Check identifies the
+    SDK via CPE rather than packageUrl. Suppressing this CPE (not the CVEs alone)
+    removes CVE-2022-3095 and CVE-2026-27704 attributions through that CPE without
+    blanketing those CVE IDs across unrelated packages. See prior entry for
+    CVE-2022-3095 N/A (Dart &gt;= 3.4) and CVE-2026-27704 risk acceptance
+    (pub.dev-only deps; Flutter 3.41 floor pending Alexandru support-matrix decision).
+    ]]></notes>
+    <cpe>cpe:/a:dart:dart_software_development_kit</cpe>
+  </suppress>
+  <suppress>
+    <notes><![CDATA[
+    DOCUMENTED RISK ACCEPTANCE (not a silent ignore) — filePath / constraint
+    identity fallback for Dart SDK CVE-2022-3095 (N/A under Dart &gt;= 3.4) and
+    CVE-2026-27704 (risk-accepted; pub.dev-only; Flutter 3.41 floor pending).
+    ]]></notes>
+    <filePath regex="true">(?i).*(dart_software_development_kit|[/\\]dart-sdk[/\\]).*</filePath>
+    <cve>CVE-2022-3095</cve>
+    <cve>CVE-2026-27704</cve>
+  </suppress>
+
+  <!-- ========== React Native fixture CocoaPods CPE collisions ========== -->
+
+  <suppress>
+    <notes><![CDATA[
+    False positive (CPE name collision): CocoaPods React-Fabric/components/root
+    from tests/fixtures/public-native/ios/Podfile.lock is matched to cpe root:root
+    CVE-2026-24811. React Native Fabric "root" component is unrelated to that CPE.
+    ]]></notes>
+    <packageUrl regex="true">^pkg:cocoapods/React-Fabric(%2F|/)components(%2F|/)root@.*$</packageUrl>
+    <cve>CVE-2026-24811</cve>
+  </suppress>
+  <suppress>
+    <notes><![CDATA[
+    False positive (CPE name collision, filePath fallback): React-Fabric/components/root
+    vs cpe root:root CVE-2026-24811 (React Native fixture Podfile.lock).
+    ]]></notes>
+    <filePath regex="true">(?i).*React-Fabric[/\\]components[/\\]root.*</filePath>
+    <cve>CVE-2026-24811</cve>
+  </suppress>
+  <suppress>
+    <notes><![CDATA[
+    False positive (CPE mismatch): suppress wrong root:root CPE on the React Native
+    Fabric root component pod so additional NVD entries for that CPE do not reattach.
+    ]]></notes>
+    <packageUrl regex="true">^pkg:cocoapods/React-Fabric(%2F|/)components(%2F|/)root@.*$</packageUrl>
+    <cpe>cpe:/a:root:root</cpe>
+  </suppress>
+
+  <suppress>
+    <notes><![CDATA[
+    False positive (CPE name collision): CocoaPods React-RCTAppDelegate from
+    tests/fixtures/public-native/ios/Podfile.lock is matched to cpe
+    delegate:delegate CVE-2005-0861 (unrelated legacy "delegate" CPE). React Native
+    AppDelegate pod is not that product.
+    ]]></notes>
+    <packageUrl regex="true">^pkg:cocoapods/React-RCTAppDelegate@.*$</packageUrl>
+    <cve>CVE-2005-0861</cve>
+  </suppress>
+  <suppress>
+    <notes><![CDATA[
+    False positive (CPE name collision, filePath fallback): React-RCTAppDelegate vs
+    cpe delegate:delegate CVE-2005-0861 (React Native fixture Podfile.lock).
+    ]]></notes>
+    <filePath regex="true">(?i).*React-RCTAppDelegate.*</filePath>
+    <cve>CVE-2005-0861</cve>
+  </suppress>
+  <suppress>
+    <notes><![CDATA[
+    False positive (CPE mismatch): suppress wrong delegate:delegate CPE on
+    React-RCTAppDelegate so additional NVD entries for that CPE do not reattach.
+    ]]></notes>
+    <packageUrl regex="true">^pkg:cocoapods/React-RCTAppDelegate@.*$</packageUrl>
+    <cpe>cpe:/a:delegate:delegate</cpe>
+  </suppress>
+
+</suppressions>

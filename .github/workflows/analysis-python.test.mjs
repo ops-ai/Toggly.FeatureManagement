@@ -331,5 +331,5 @@ test('preserves Python package matrices, host checks, coverage XML and precise S
   assert.doesNotMatch(step(sonar, 'SonarQube Server Scan'), /sonar\.branch\.name/);
   assert.match(step(sonar, 'SonarQube Server Scan'), /-Dsonar.dependencyCheck.reportPath=dependency-check-reports\/dependency-check-report.xml/);
   const owasp = step(job('dependency-check'), 'Run OWASP Dependency Check');
-  for (const arg of ['--nvdApiKey ${{ secrets.NVD_API_KEY }}', '--enableExperimental', '--disableAssembly', '--disableRubygems', '--disableBundleAudit', '--disableNodeJS', '--disableNodeAudit']) assert.ok(owasp.includes(arg));
+  for (const arg of ['--failOnCVSS 7', '--suppression .github/dependency-check-suppressions.xml', '--nvdApiKey ${{ secrets.NVD_API_KEY }}', '--enableExperimental', '--disableAssembly', '--disableRubygems', '--disableBundleAudit', '--disableNodeJS', '--disableNodeAudit']) assert.ok(owasp.includes(arg));
 });

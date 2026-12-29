@@ -108,7 +108,20 @@ dependencies[segmentsPackage.name] =
   `file:artifacts/${segmentsPackage.name.replace('@', '').replace('/', '-')}-${segmentsPackage.version}.tgz`
 assert(!process.env.TOGGLY_SIGNED_DEFS_ARTIFACT, 'shared dependencies must resolve from the public registry')
 dependencies['@ops-ai/toggly-signed-defs'] = '1.2.7'
-const manifest = { private: true, type: 'module', dependencies }
+// npm overrides pin CVSS>=7 transitive floors that caret ranges will not climb
+// (major bumps / sticky vulnerable minors). Recorded in package.json so locked
+// SDK rebinds cannot reintroduce vulnerable versions.
+const securityOverrides = {
+  'cross-spawn': '7.1.2',
+  parse5: '8.1.1',
+  domutils: '4.1.0',
+  tar: '8.2.3',
+  'css-select': '7.0.0',
+  'shell-quote': '1.12.1',
+  'node-forge': '1.6.0',
+  ...(version === '4.6.3' ? { vite: '8.3.8' } : {}),
+}
+const manifest = { private: true, type: 'module', dependencies, overrides: securityOverrides }
 const packedSdkDependencies = Object.entries(dependencies).filter(([name]) =>
   name.startsWith('@ops-ai/nuxt-toggly') || name === '@ops-ai/toggly-segments',
 )
@@ -133,14 +146,28 @@ if (lockMode === 'locked') {
   assert.deepEqual(lockedManifest, manifest, 'consumer lock must match the packed candidate versions and dependency mode')
   await cp(join(lockDir, 'package-lock.json'),join(work, 'package-lock.json'))
 }
+// TOGGLY_UPDATE_NUXT_LOCK=1 re-resolves the consumer lock (optionally fresh)
+// with the security overrides above, same role as TOGGLY_UPDATE_PACKED_LOCK.
+const updateNuxtLock = process.env.TOGGLY_UPDATE_NUXT_LOCK === '1'
+const freshNuxtLock = process.env.TOGGLY_NUXT_LOCK_FRESH === '1'
+assert(!updateNuxtLock || lockMode === 'record', 'TOGGLY_UPDATE_NUXT_LOCK requires record mode')
 await writeFile(join(work, 'package.json'), JSON.stringify(manifest, null, 2) + '\n')
 await writeFile(join(work, 'tsconfig.json'), JSON.stringify({ extends: './.nuxt/tsconfig.json' }))
 const publicGraph = lock => Object.fromEntries(Object.entries(lock.packages).filter(([path]) => path && !packedSdkDependencies.some(([name]) => path === `node_modules/${name}`)))
 if (lockMode === 'record' || lockMode === 'locked') {
   if (lockMode === 'record') {
-    try {await cp(join(lockDir,'package-lock.json'),join(work,'package-lock.json'))} catch(error) {if(error.code!=='ENOENT')throw error}
+    if (updateNuxtLock && freshNuxtLock) {
+      try { await rm(join(work, 'package-lock.json'), { force: true }) } catch {}
+      try { await rm(join(lockDir, 'package-lock.json'), { force: true }) } catch {}
+    } else {
+      try {await cp(join(lockDir,'package-lock.json'),join(work,'package-lock.json'))} catch(error) {if(error.code!=='ENOENT')throw error}
+    }
   }
   const before = lockMode === 'locked' ? publicGraph(JSON.parse(await readFile(join(work,'package-lock.json'),'utf8'))) : null
+  if (lockMode === 'record' && updateNuxtLock) {
+    // Full graph resolve so npm overrides rebind vulnerable transitives.
+    await run('npm', ['install', '--package-lock-only', '--ignore-scripts', '--no-audit', '--no-fund'])
+  }
   // pnpm packs workspace dependency keys in varying order. Let npm bind the
   // genuine current archives, while locked mode retains every registry entry.
   await run('npm', ['uninstall', '--package-lock-only', '--ignore-scripts', '--no-audit', '--no-fund', ...packedSdkDependencies.map(([name])=>name)])

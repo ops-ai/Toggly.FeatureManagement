@@ -379,7 +379,7 @@ function sdkChannels(job) {
 
 test('release validate installs the ASP.NET Core runtimes the solution tests execute', () => {
   const release = readFileSync(new URL('./sdk-dotnet-release.yml', import.meta.url), 'utf8');
-  const validate = jobBlock(release, 'validate', 'sign');
+  const validate = jobBlock(release, 'validate', 'gates');
   const analyze = jobBlock(workflow, 'analyze', 'dependency-check');
   // ubuntu-latest is 26.04 and has no Microsoft.AspNetCore.App 3.1 or 5.0.
   // Parity.Tests still runs those TFMs via `dotnet test` on the solution.
@@ -390,6 +390,8 @@ test('release validate installs the ASP.NET Core runtimes the solution tests exe
   }
   assert.ok(installed.includes('3.1.x'));
   assert.ok(installed.includes('5.0.x'));
+  assert.match(jobBlock(release, 'gates', 'sign'), /uses: \.\/\.github\/workflows\/analysis-dotnet\.yml/);
+  assert.match(jobBlock(release, 'sign', 'publish'), /needs: \[validate, gates\]/);
   assert.match(jobBlock(release, 'sign', 'publish'), /runs-on: ubuntu-latest/);
   assert.match(jobBlock(release, 'publish', 'release'), /runs-on: ubuntu-latest/);
 });

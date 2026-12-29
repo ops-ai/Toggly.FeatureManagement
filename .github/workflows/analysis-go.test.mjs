@@ -11,7 +11,7 @@ import { splitJobList } from '../actions/verify-required-jobs/verify-required-jo
 
 const workflow = readFileSync(new URL('./analysis-go.yml', import.meta.url), 'utf8');
 const verifierPath = fileURLToPath(new URL('../actions/verify-required-jobs/verify-required-jobs.mjs', import.meta.url));
-const requiredJobs = ['test', 'smoke-test', 'current-runtime', 'mongodb-v2', 'mongodb-v2-consumer', 'toggly-go-consumer', 'toggly-go-forward-compat', 'build', 'dependency-check', 'sonar', 'sonar-mongodb-v2'];
+const requiredJobs = ['test', 'smoke-test', 'current-runtime', 'mongodb-v2', 'mongodb-v2-consumer', 'toggly-go-consumer', 'toggly-go-forward-compat', 'build', 'govulncheck', 'dependency-check', 'sonar', 'sonar-mongodb-v2'];
 const reportingJobs = ['sonar', 'sonar-mongodb-v2', 'dependency-check'];
 const outcomes = [
   ['test', 'TEST_RESULT', 'Tests and lint'], ['smoke-test', 'SMOKE_RESULT', 'Smoke test'],
@@ -20,7 +20,8 @@ const outcomes = [
   ['mongodb-v2-consumer', 'MONGODB_V2_CONSUMER_RESULT', 'Archived MongoDB Driver v2 consumer'],
   ['toggly-go-consumer', 'TOGGLY_GO_CONSUMER_RESULT', 'Archived core consumer'],
   ['toggly-go-forward-compat', 'TOGGLY_GO_FORWARD_COMPAT_RESULT', 'Forward-compat library lines'],
-  ['build', 'BUILD_RESULT', 'Example build'], ['dependency-check', 'DEPENDENCY_CHECK_RESULT', 'OWASP'],
+  ['build', 'BUILD_RESULT', 'Example build'], ['govulncheck', 'GOVULNCHECK_RESULT', 'govulncheck'],
+  ['dependency-check', 'DEPENDENCY_CHECK_RESULT', 'OWASP'],
   ['sonar', 'SONAR_RESULT', 'Core Sonar'], ['sonar-mongodb-v2', 'MONGODB_V2_SONAR_RESULT', 'MongoDB Driver v2 Sonar'],
 ];
 
@@ -264,7 +265,7 @@ test('trusted events default reporting on and share only explicit false or fork 
   }
 });
 
-test('summary verifier requires all eleven jobs and rejects failed cancelled missing and unexpected skips', () => {
+test('summary verifier requires all twelve jobs and rejects failed cancelled missing and unexpected skips', () => {
   const requirements = summaryRequirements();
   const dependencies = job('summary').match(/needs: \[([^\]]+)\]/)[1].split(',').map(name => name.trim());
   assert.deepEqual(new Set(dependencies), new Set(requiredJobs));
@@ -413,5 +414,10 @@ test('existing runtime consumer coverage database example and OWASP contracts ar
   assert.match(forwardCompat, /GLIBC_TUNABLES: glibc\.pthread\.rseq=1/);
   assert.match(job('build'), /for example in examples\/\*\.go/);
   const owasp = step(job('dependency-check'), 'Run OWASP Dependency Check');
-  for (const arg of ['--nvdApiKey ${{ secrets.NVD_API_KEY }}', '--enableExperimental', '--disableAssembly', '--disableRubygems', '--disableBundleAudit', '--disableNodeJS', '--disableNodeAudit', '--disablePyPkg', '--disablePyDist']) assert.ok(owasp.includes(arg));
+  for (const arg of ['--failOnCVSS 7', '--suppression .github/dependency-check-suppressions.xml', '--scan toggly-go-mongodb-v2', '--nvdApiKey ${{ secrets.NVD_API_KEY }}', '--enableExperimental', '--disableAssembly', '--disableRubygems', '--disableBundleAudit', '--disableNodeJS', '--disableNodeAudit', '--disablePyPkg', '--disablePyDist']) assert.ok(owasp.includes(arg));
+  assert.match(owasp, /path: 'toggly-go'/);
+  const vuln = job('govulncheck');
+  assert.match(vuln, /module: \[toggly-go, toggly-go-mongodb-v2\]/);
+  assert.match(vuln, /go install golang\.org\/x\/vuln\/cmd\/govulncheck@latest/);
+  assert.match(vuln, /govulncheck \.\/\.\.\./);
 });

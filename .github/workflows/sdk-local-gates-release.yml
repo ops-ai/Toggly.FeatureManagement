@@ -7,6 +7,7 @@ on:
     paths:
       - 'toggly-local-gates/**'
       - '.github/workflows/sdk-local-gates-release.yml'
+      - '.github/workflows/analysis-javascript.yml'
       - '.github/actions/resolve-release-version/**'
   workflow_dispatch:
     inputs:
@@ -31,6 +32,7 @@ on:
 permissions:
   contents: write
   id-token: write
+  security-events: write
 
 concurrency:
   group: local-gates-sdk-release
@@ -80,9 +82,8 @@ jobs:
           echo "| Version | ${{ steps.release.outputs.version }} |" >> "$GITHUB_STEP_SUMMARY"
           echo "| Reason | ${{ steps.release.outputs.reason }} |" >> "$GITHUB_STEP_SUMMARY"
 
-  # The aggregate analysis matrix covers pull requests. This standalone gate
-  # keeps the release's install/typecheck/test/build/verify boundary intact.
-  gates:
+  # Package-local install/typecheck/test/build/verify boundary.
+  package-gates:
     needs: resolve
     if: needs.resolve.outputs.action == 'publish'
     runs-on: ubuntu-latest
@@ -126,9 +127,21 @@ jobs:
           fi
           echo "Build outputs verified"
 
+  # Wait for the full toggly-sdks-javascript aggregate analysis (includes OWASP).
+  gates:
+    needs: resolve
+    if: needs.resolve.outputs.action == 'publish'
+    permissions:
+      actions: write
+      contents: read
+      checks: read
+      statuses: read
+    uses: ./.github/workflows/javascript-aggregate-release-gate.yml
+    secrets: inherit
+
   publish:
-    needs: [resolve, gates]
-    if: needs.resolve.outputs.action == 'publish' && needs.gates.result == 'success'
+    needs: [resolve, package-gates, gates]
+    if: needs.resolve.outputs.action == 'publish' && needs.package-gates.result == 'success' && needs.gates.result == 'success'
     runs-on: ubuntu-latest
     environment: npm-publish
     defaults:

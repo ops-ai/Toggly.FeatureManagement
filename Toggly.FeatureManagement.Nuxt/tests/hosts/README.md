@@ -38,12 +38,17 @@ it records the graph and verifies it using `npm ci` before running the host.
 The candidate boundary is four freshly packed Nuxt SDK siblings. All other
 dependencies resolve from public npm, including an explicit signer **1.2.7**.
 The runner rejects `TOGGLY_SIGNED_DEFS_ARTIFACT` and checks every dependency's
-resolved URL; no dependency tarballs, aliases, overrides, or source links are
-accepted. The retained locks preserve framework package versions from their
-original snapshots; candidate versions and the public signer/reporter entries
-are maintained with npm. Maintained Nuxt 4 locks cover 4.6.3 (prior proven)
-and 4.7.0 (current stable). This is pre-publication candidate evidence, not a claim
-that all four candidate SDK versions are already published.
+resolved URL; no dependency tarballs, aliases, or source links are accepted.
+Recorded manifests include a small npm `overrides` set that pins CVSS≥7
+transitive floors caret ranges will not climb (for example `parse5`/`domutils`
+major bumps, `tar` 8.x, and Nuxt 4.6.3's `vite` 8.3.8 patch). Regenerate with
+`TOGGLY_UPDATE_NUXT_LOCK=1` (add `TOGGLY_NUXT_LOCK_FRESH=1` for a full re-resolve;
+omit fresh for 4.6.3 so the proven framework graph is retained). The retained
+locks otherwise preserve framework package versions from their snapshots;
+candidate versions and the public signer/reporter entries are maintained with
+npm. Maintained Nuxt 4 locks cover 4.6.3 (prior proven) and 4.7.0/4.7.1. This is
+pre-publication candidate evidence, not a claim that all four candidate SDK
+versions are already published.
 
 The first production host retains manual/defaults-only initialization coverage.
 A second production process uses public runtime configuration to enable the
@@ -99,8 +104,9 @@ packed SDK and the then-local signer into that lock with `--engine-strict`.
 Every pre-existing framework package version was checked to remain identical;
 30 SDK/dependency package entries were added. Finally copy the resulting
 consumer manifest/lock into this fixture and independently replay it in a new
-temporary host using `locked` mode. No dependency overrides, forced installs,
-source aliases, SDK dependency changes, or support-range changes are used.
+temporary host using `locked` mode. No forced installs, source aliases, SDK
+dependency changes, or support-range changes are used. This frozen profile is
+excluded from the Nuxt OWASP scan (`tests/hosts/locks/3.16.2`).
 
 [Nuxt3.16.2](https://github.com/nuxt/nuxt/blob/v3.16.2/packages/nuxt/package.json) declares Node `^18.12.0 || ^20.9.0 || >=22.0.0` and Kit3.16.2
 declares `>=18.12.0`. This proves one valid retained Node18/framework pairing;
