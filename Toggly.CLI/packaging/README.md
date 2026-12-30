@@ -58,8 +58,12 @@ install test failed. After correcting credentials or service errors, use
 **Re-run failed jobs** for the original run if those channels still need publication.
 For a missed distribution, manually dispatch **CLI Distribute** with the exact
 published tag (for example, `cli-v0.5.0`). Leaving it blank selects the latest
-published CLI release. Manual dispatch runs every channel and may duplicate
-previous submissions.
+published CLI release. Manual dispatch runs every channel by default.
+
+If a Chocolatey moderator requests a corrected package, confirm the version
+is still unapproved. Select the ref with the corrected template, enter the
+exact published tag and enable `chocolatey_only`. This skips Homebrew, Scoop,
+WinGet and apt/rpm. Verify the updated package on the moderation page.
 
 ## Local smoke
 
