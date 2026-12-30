@@ -7,6 +7,8 @@ on:
     paths:
       - 'Toggly.CLI/**'
       - '.github/workflows/cli-build-release.yml'
+      - '.github/workflows/cli-distribute.yml'
+      - '.github/workflows/cli-distribute.test.mjs'
       - '.github/actions/resolve-release-version/**'
   workflow_dispatch:
     inputs:
@@ -45,6 +47,9 @@ jobs:
         uses: actions/checkout@v7
         with:
           fetch-depth: 0
+
+      - name: Verify CLI distribution contracts
+        run: node --test .github/workflows/cli-distribute.test.mjs
 
       - name: Resolve release version
         id: release
@@ -315,14 +320,37 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+  # Releases published with GITHUB_TOKEN do not trigger a release workflow.
+  # Call directly after the assets have uploaded, with the same tag as above.
+  distribute:
+    needs: [validate, create-release]
+    if: needs.validate.outputs.action == 'publish' && needs.create-release.result == 'success'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/cli-distribute.yml
+    with:
+      tag: cli-v${{ needs.validate.outputs.version }}
+    secrets:
+      CLI_DIST_TOKEN: ${{ secrets.CLI_DIST_TOKEN || secrets.RELEASE_PUSH_TOKEN }}
+      GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+      GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+      WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
+      CHOCO_API_KEY: ${{ secrets.CHOCO_API_KEY }}
+
   summary:
     needs: validate
     if: always()
     runs-on: ubuntu-latest
     steps:
       - name: Summary
+        env:
+          ACTION: ${{ needs.validate.outputs.action }}
+          VERSION: ${{ needs.validate.outputs.version }}
+          REASON: ${{ needs.validate.outputs.reason }}
         run: |
-          echo "## CLI Release" >> $GITHUB_STEP_SUMMARY
-          echo "| Action | ${{ needs.validate.outputs.action }} |" >> $GITHUB_STEP_SUMMARY
-          echo "| Version | ${{ needs.validate.outputs.version }} |" >> $GITHUB_STEP_SUMMARY
-          echo "| Reason | ${{ needs.validate.outputs.reason }} |" >> $GITHUB_STEP_SUMMARY
+          {
+            echo "## CLI Release"
+            echo "| Action | $ACTION |"
+            echo "| Version | $VERSION |"
+            echo "| Reason | $REASON |"
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -14,12 +14,30 @@ name: CLI Distribute
 #   - winget manifest PR -> microsoft/winget-pkgs   (when WINGET_TOKEN set)
 #   - Chocolatey package  -> community feed          (when CHOCO_API_KEY set)
 #
-# Every channel job is independent and `continue-on-error: true` so one
-# channel's failure (or a missing secret) never fails the others and never
-# rolls back the Release. See Toggly.CLI/packaging/README.md for the ops
-# checklist (secrets, channel repos).
+# Channels depend only on resolve. A failed job fails the run without
+# stopping sibling jobs or rolling back the GitHub release.
 
 on:
+  workflow_call:
+    inputs:
+      tag:
+        required: true
+        type: string
+    secrets:
+      CLI_DIST_TOKEN:
+        required: false
+      # Standalone distribution can still fall back to the release token.
+      RELEASE_PUSH_TOKEN:
+        required: false
+      GPG_PRIVATE_KEY:
+        required: false
+      GPG_PASSPHRASE:
+        required: false
+      WINGET_TOKEN:
+        required: false
+      CHOCO_API_KEY:
+        required: false
+  # Retain support for releases published outside cli-build-release.yml.
   release:
     types: [published]
   workflow_dispatch:
@@ -28,6 +46,9 @@ on:
         description: 'cli-v* tag to distribute (defaults to the latest cli-v* release)'
         required: false
         type: string
+
+permissions:
+  contents: read
 
 concurrency:
   group: cli-distribute
@@ -39,7 +60,8 @@ env:
 
 jobs:
   resolve:
-    if: github.event_name == 'workflow_dispatch' || startsWith(github.event.release.tag_name, 'cli-v')
+    # A reusable workflow sees its caller's event (push or manual dispatch).
+    if: inputs.tag != '' || github.event_name == 'workflow_dispatch' || startsWith(github.event.release.tag_name, 'cli-v')
     runs-on: ubuntu-latest
     outputs:
       tag: ${{ steps.tag.outputs.tag }}
@@ -49,17 +71,18 @@ jobs:
         id: tag
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          INPUT_TAG: ${{ github.event.inputs.tag }}
+          INPUT_TAG: ${{ inputs.tag }}
           EVENT_TAG: ${{ github.event.release.tag_name }}
         run: |
           set -euo pipefail
           TAG="${INPUT_TAG:-${EVENT_TAG:-}}"
           if [ -z "$TAG" ]; then
-            TAG="$(gh release list --repo "$GITHUB_REPOSITORY" --limit 20 --json tagName \
-              -q '[.[] | select(.tagName | startswith("cli-v"))][0].tagName')"
+            # Other SDKs can publish many releases between CLI versions.
+            TAG="$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+              --jq '.[] | select(.draft == false and (.tag_name | startswith("cli-v"))) | .tag_name' | sed -n '1p')"
           fi
-          if [ -z "$TAG" ]; then
-            echo "Could not resolve a cli-v* tag to distribute" >&2
+          if [[ ! "$TAG" =~ ^cli-v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Expected a CLI release tag such as cli-v0.5.0" >&2
             exit 1
           fi
           echo "Distributing $TAG"
@@ -69,7 +92,8 @@ jobs:
   homebrew:
     name: Homebrew (homebrew-toggly)
     needs: resolve
-    continue-on-error: true
+    outputs:
+      publish: ${{ steps.secrets.outputs.present }}
     runs-on: macos-latest
     steps:
       - name: Checkout
@@ -142,7 +166,8 @@ jobs:
   scoop:
     name: Scoop (toggly-cli-dist)
     needs: resolve
-    continue-on-error: true
+    outputs:
+      publish: ${{ steps.secrets.outputs.present }}
     runs-on: windows-latest
     steps:
       - name: Checkout
@@ -222,7 +247,8 @@ jobs:
   winget:
     name: winget (Opsai.TogglyCLI)
     needs: resolve
-    continue-on-error: true
+    outputs:
+      publish: ${{ steps.secrets.outputs.present }}
     # wingetcreate ships as a Windows exe (aka.ms/wingetcreate/latest), not a
     # cross-platform dotnet tool — must run on windows-latest.
     runs-on: windows-latest
@@ -260,7 +286,7 @@ jobs:
         if: steps.secrets.outputs.present == 'true'
         shell: pwsh
         env:
-          WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
+          WINGET_CREATE_GITHUB_TOKEN: ${{ secrets.WINGET_TOKEN }}
           CLI_VERSION: ${{ needs.resolve.outputs.version }}
         run: |
           $ErrorActionPreference = 'Stop'
@@ -274,12 +300,13 @@ jobs:
           Invoke-WebRequest -Uri 'https://aka.ms/wingetcreate/latest' -OutFile wingetcreate.exe
           # submit works for first publish and later versions (unlike update,
           # which requires the package to already exist in winget-pkgs).
-          .\wingetcreate.exe submit $manifestDir --token $env:WINGET_TOKEN
+          .\wingetcreate.exe submit $manifestDir
 
   chocolatey:
     name: Chocolatey (toggly-cli)
     needs: resolve
-    continue-on-error: true
+    outputs:
+      publish: ${{ steps.secrets.outputs.present }}
     runs-on: windows-latest
     steps:
       - name: Checkout
@@ -310,8 +337,10 @@ jobs:
       - name: Check Chocolatey API key
         id: secrets
         shell: bash
+        env:
+          CHOCO_API_KEY: ${{ secrets.CHOCO_API_KEY }}
         run: |
-          if [ -z "${{ secrets.CHOCO_API_KEY }}" ]; then
+          if [ -z "$CHOCO_API_KEY" ]; then
             echo "present=false" >> "$GITHUB_OUTPUT"
             echo "::warning::CHOCO_API_KEY not set — skipping choco push. Package packed and smoke-tested locally only. See Toggly.CLI/packaging/README.md."
           else
@@ -331,7 +360,8 @@ jobs:
   apt-rpm:
     name: apt + rpm (toggly-cli-dist gh-pages)
     needs: resolve
-    continue-on-error: true
+    outputs:
+      publish: ${{ steps.secrets.outputs.present }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -457,20 +487,21 @@ jobs:
 
   summary:
     needs: [resolve, homebrew, scoop, winget, chocolatey, apt-rpm]
-    if: always()
+    if: always() && needs.resolve.result != 'skipped'
     runs-on: ubuntu-latest
     steps:
       - name: Summary
+        env:
+          JOBS: ${{ toJSON(needs) }}
         run: |
           {
-            echo "## CLI Distribute — ${{ needs.resolve.outputs.tag }}"
+            echo "## CLI Distribute — $(jq -r '.resolve.outputs.tag // "tag resolution failed"' <<< "$JOBS")"
             echo "| Channel | Result |"
             echo "|---|---|"
-            echo "| Homebrew | ${{ needs.homebrew.result }} |"
-            echo "| Scoop | ${{ needs.scoop.result }} |"
-            echo "| winget | ${{ needs.winget.result }} |"
-            echo "| Chocolatey | ${{ needs.chocolatey.result }} |"
-            echo "| apt/rpm | ${{ needs['apt-rpm'].result }} |"
+            jq -r 'del(.resolve) | to_entries[] |
+              (if .value.result == "success" and .value.outputs.publish == "false"
+               then "publish skipped (credential missing)" else .value.result end) as $result |
+              "| \(.key) | \($result) |"' <<< "$JOBS"
             echo
-            echo "A channel showing \`failure\` may simply be missing an ops secret/repo — see job logs and Toggly.CLI/packaging/README.md. The GitHub Release itself is never modified by this workflow."
+            echo "Check job logs before retrying failed jobs. Published release assets are unchanged."
           } >> "$GITHUB_STEP_SUMMARY"
