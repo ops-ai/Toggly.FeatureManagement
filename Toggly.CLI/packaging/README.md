@@ -6,12 +6,16 @@ archives, `SHA256SUMS`, and a GPG-signed `SHA256SUMS.asc`. Everything in this
 directory only *consumes* those assets — nothing here rebuilds a binary or
 touches the GitHub Release.
 
-[`.github/workflows/cli-distribute.yml`](../../.github/workflows/cli-distribute.yml)
-runs after a `cli-v*` release is published (or via manual
-`workflow_dispatch` with a `tag` input) and updates each channel below
-independently. Every channel job is `continue-on-error: true` — one
-channel failing (or an ops secret being missing) never fails another
-channel and never rolls back the Release.
+The release workflow calls [`cli-distribute.yml`](../../.github/workflows/cli-distribute.yml)
+with the published tag once all release assets are uploaded. GitHub suppresses
+the downstream release event when the publisher uses `GITHUB_TOKEN`. The
+`release: published` trigger handles CLI releases published outside that workflow.
+An already-published version skips the build and distribution on a normal push.
+
+Channel jobs run independently. A failed channel fails the workflow, including
+the calling release workflow, while the remaining jobs continue. The release
+and successful uploads stay in place. The summary identifies pushes skipped
+for missing credentials. A successful submission can still await moderation.
 
 ## Channel map
 
@@ -34,7 +38,7 @@ Homebrew's `homebrew-*` naming and users get a one-liner
 | Secret | Used by | Notes |
 | --- | --- | --- |
 | `CLI_DIST_TOKEN` | homebrew, scoop, apt-rpm jobs | Fine-grained PAT with **contents: write** on both `ops-ai/homebrew-toggly` and `ops-ai/toggly-cli-dist`. Falls back to `RELEASE_PUSH_TOKEN` if that token already has push access to both repos. |
-| `WINGET_TOKEN` | winget job | Optional. Classic PAT with `public_repo` scope, used by `wingetcreate` to open a PR against `microsoft/winget-pkgs`. Without it, the job renders manifests and uploads them as a workflow artifact for manual submission instead of failing. |
+| `WINGET_TOKEN` | winget job | Optional. Store a [classic GitHub PAT](https://github.com/microsoft/winget-create/blob/main/doc/token.md) with only `public_repo` in the repository's Actions secrets. The submit step passes it via `WINGET_CREATE_GITHUB_TOKEN`. Without it, the job uploads the manifests as an artifact and skips the PR. |
 | `CHOCO_API_KEY` | chocolatey job | Optional. Chocolatey Community Repository API key. Without it, the job still packs the `.nupkg` and runs a local install smoke test — it just skips the `choco push`. |
 | `GPG_PRIVATE_KEY` / `GPG_PASSPHRASE` | homebrew, scoop, apt-rpm jobs | Already exist as repo secrets (reused from `cli-build-release.yml`). **Required**, not optional: `ops-ai`'s org-wide "Branch security" ruleset rejects unsigned commits on every branch of every repo, so every push to the channel repos must be GPG-signed. |
 
@@ -46,13 +50,16 @@ Homebrew's `homebrew-*` naming and users get a one-liner
    `ops-ai/Toggly.FeatureManagement` (fine-grained PAT, `contents: write`
    on both channel repos) — or confirm `RELEASE_PUSH_TOKEN` can push to both.
 3. Optional: add `WINGET_TOKEN` / `CHOCO_API_KEY` for those two channels.
-4. First real distribute run: `workflow_dispatch` on `cli-distribute.yml`
-   against the latest `cli-v*` tag (prefer a `cli-v0.4.0+` release that
-   matches `Toggly.CLI/VERSION`).
 
-If secrets or the sibling repo are missing, every affected job step prints
-a clear `::warning::` and the job still completes (skip, not silent
-success) — see the workflow run summary for a per-channel status table.
+## Recovery
+
+Check each destination before retrying. An upload may have succeeded before an
+install test failed. After correcting credentials or service errors, use
+**Re-run failed jobs** for the original run if those channels still need publication.
+For a missed distribution, manually dispatch **CLI Distribute** with the exact
+published tag (for example, `cli-v0.5.0`). Leaving it blank selects the latest
+published CLI release. Manual dispatch runs every channel and may duplicate
+previous submissions.
 
 ## Local smoke
 

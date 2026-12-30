@@ -218,12 +218,11 @@ environment. No API-key fallback is introduced.
 ## CLI package-manager distribution
 
 `cli-build-release.yml` remains the only CLI binary publisher (`cli-v*` tags,
-`SHA256SUMS`). A separate workflow, `cli-distribute.yml`, runs after a `cli-v*`
-release and updates Homebrew, Scoop, winget, Chocolatey, and apt/rpm from
-those same release assets — see [`Toggly.CLI/packaging/README.md`](../Toggly.CLI/packaging/README.md)
-for the channel map, required ops secrets, and local smoke commands. Channel
-jobs are isolated (`continue-on-error`); a channel failing never rolls back
-the Release.
+`SHA256SUMS`). After publishing, it calls `cli-distribute.yml` with the exact
+release tag. Homebrew, Scoop, WinGet, Chocolatey and apt/rpm consume the same
+assets independently. A failed channel fails the run while the other jobs
+continue. Check the channel summary before retrying failed jobs. See the
+[packaging guide](../Toggly.CLI/packaging/README.md) for credentials and recovery.
 
 Server GitHub release tags retain `dotnet-sdk-v<version>`. Other families
 use `dotnet-<family>-sdk-v<version>`, with package IDs/versions in the release
