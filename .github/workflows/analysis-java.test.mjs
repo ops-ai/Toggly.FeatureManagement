@@ -51,6 +51,8 @@ test('reporting only skips Sonar and OWASP on fork PRs or release calls without 
     assert.match(reporting, /if:.*toJSON\(inputs\.run_reporting\) != 'false'/);
     assert.match(reporting, /github\.event_name != 'pull_request' \|\| !github\.event\.pull_request\.head\.repo\.fork/);
   }
+  assert.match(job('sonar'), /github\.event\.pull_request\.user\.login != 'dependabot\[bot\]'/);
+  assert.doesNotMatch(job('dependency-check'), /dependabot\[bot\]/);
 });
 
 test('the Java summary requires Sonar except for intentional reporting skips', () => {
@@ -59,6 +61,7 @@ test('the Java summary requires Sonar except for intentional reporting skips', (
   assert.match(summary, /allow-skipped:.*toJSON\(inputs\.run_reporting\) == 'false'/);
   assert.match(summary, /allow-skipped:.*github\.event_name == 'pull_request'.*github\.event\.pull_request\.head\.repo\.fork/);
   assert.match(summary, /allow-skipped:.*dependency-check,sonar/);
+  assert.match(summary, /allow-skipped:.*dependabot\[bot\].*'sonar'/);
   assert.match(summary, /allow-skipped:.*\|\| 'none'/);
 
   const required = ['coverage', 'sonar', 'dependency-check'];

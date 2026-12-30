@@ -83,7 +83,8 @@ test('Cloud begin requests a waited quality gate for PR, dispatch and call analy
 
 test('Cloud end succeeds on a passed gate and propagates scanner or gate failure before Server begins', () => {
   const end = step('End SonarCloud Scan');
-  assert.doesNotMatch(end, /continue-on-error:|if:|\|\| true/);
+  assert.match(end, /github\.event\.pull_request\.user\.login != 'dependabot\[bot\]'/);
+  assert.doesNotMatch(end, /continue-on-error:|if: always\(\)|\|\| true/);
   for (const exitCode of [0, 1, 42]) {
     const { result, calls } = scan({ SCAN_END_EXIT: String(exitCode) }, false, ['End SonarCloud Scan', 'Begin SonarQube Server Scan']);
     assert.equal(result.status, exitCode, result.stderr);
@@ -298,7 +299,8 @@ test('both scanners and summary use one validated common package version', () =>
 
 test('credential preflight fails without leaking values or starting either scanner', () => {
   const guard = step('Validate Sonar credentials');
-  assert.doesNotMatch(guard, /if:|continue-on-error:/);
+  assert.match(guard, /github\.event\.pull_request\.user\.login != 'dependabot\[bot\]'/);
+  assert.doesNotMatch(guard, /continue-on-error:/);
   assert.ok(workflow.indexOf('- name: Validate Sonar credentials') < workflow.indexOf('- name: Begin SonarCloud Scan'));
   for (const field of ['SONAR_TOKEN', 'SONAR_SERVER_TOKEN', 'SONAR_HOST_URL']) {
     assert.ok(guard.includes(`${field}: \${{ secrets.${field} }}`));
@@ -320,6 +322,7 @@ test('core test failures prevent scanner uploads and Server analysis', () => {
   for (const name of ['End SonarCloud Scan', 'Begin SonarQube Server Scan', 'End SonarQube Server Scan']) {
     assert.ok(workflow.indexOf(`- name: ${name}`) > workflow.indexOf('- name: Run core tests'));
     assert.doesNotMatch(step(name), /continue-on-error:|if: always\(\)|\|\| true/);
+    assert.match(step(name), /github\.event\.pull_request\.user\.login != 'dependabot\[bot\]'/);
   }
 });
 
@@ -328,7 +331,18 @@ test('reporting false skips only dependency reporting and allows that exact summ
   assert.doesNotMatch(analyze, /if:.*run_reporting/);
   const dependency = workflow.slice(workflow.indexOf('  dependency-check:'), workflow.indexOf('  build-cli:'));
   assert.match(dependency, /if: \$\{\{ toJSON\(inputs\.run_reporting\) != 'false' \}\}/);
+  assert.doesNotMatch(dependency, /dependabot\[bot\]/);
   assert.match(workflow.slice(workflow.indexOf('  summary:')), /allow-skipped: \$\{\{ toJSON\(inputs\.run_reporting\) == 'false' && 'dependency-check' \|\| 'none' \}\}/);
+  for (const name of [
+    'Validate Sonar credentials',
+    'Begin SonarCloud Scan',
+    'End SonarCloud Scan',
+    'Begin SonarQube Server Scan',
+    'End SonarQube Server Scan',
+    'Report SonarQube Server quality gate',
+  ]) {
+    assert.match(step(name), /github\.event\.pull_request\.user\.login != 'dependabot\[bot\]'/);
+  }
   const { result, calls } = scan({ GITHUB_EVENT_NAME: 'workflow_call', SONAR_TOKEN: '' }, true);
   assert.notEqual(result.status, 0);
   assert.equal(calls.length, 0);

@@ -110,7 +110,9 @@ test('packed host runner uses shared segments dist helper before packing', () =>
 test('Nuxt summary requires Sonar and permits only explicit reporting skips', () => {
   const summary = job('summary');
   assert.match(summary, /required-jobs: test,smoke-test,packed-host,sonar,dependency-check/);
-  assert.match(summary, /allow-skipped: \$\{\{ toJSON\(inputs\.run_reporting\) == 'false' && 'sonar,dependency-check' \|\| 'none' \}\}/);
+  assert.match(summary, /allow-skipped: \$\{\{ toJSON\(inputs\.run_reporting\) == 'false' && 'sonar,dependency-check' \|\| github\.event_name == 'pull_request' && github\.event\.pull_request\.user\.login == 'dependabot\[bot\]' && 'sonar' \|\| 'none' \}\}/);
+  assert.match(job('sonar'), /github\.event\.pull_request\.user\.login != 'dependabot\[bot\]'/);
+  assert.doesNotMatch(job('dependency-check'), /dependabot\[bot\]/);
 
   const needs = {
     test: { result: 'success' },

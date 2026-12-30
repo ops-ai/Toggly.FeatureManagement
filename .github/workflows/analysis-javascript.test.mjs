@@ -207,13 +207,18 @@ test('JS Sonar ignores only justified protocol, RNG, hook, and Angular load find
   }
 });
 
-test('requires Sonar and rejects fork skips while allowing reporting-disabled reusable calls', () => {
+test('requires Sonar and rejects fork skips while allowing Dependabot and reporting-disabled skips', () => {
   const sonar = workflow.match(/\n  sonar:[\s\S]*?(?=\n  [a-z][\w-]*:)/)?.[0] ?? '';
   const dependencyCheck = workflow.match(/\n  dependency-check:[\s\S]*?(?=\n  [a-z][\w-]*:)/)?.[0] ?? '';
 
   assert.match(sonar, /github\.event_name != 'pull_request' \|\| !github\.event\.pull_request\.head\.repo\.fork/);
+  assert.match(sonar, /github\.event\.pull_request\.user\.login != 'dependabot\[bot\]'/);
   assert.match(dependencyCheck, /github\.event_name != 'pull_request' \|\| !github\.event\.pull_request\.head\.repo\.fork/);
-  assert.match(summary, /allow-skipped: none/);
+  assert.doesNotMatch(dependencyCheck, /dependabot\[bot\]/);
+  assert.match(
+    summary,
+    /allow-skipped: \$\{\{ github\.event_name == 'pull_request' && github\.event\.pull_request\.user\.login == 'dependabot\[bot\]' && 'sonar' \|\| 'none' \}\}/,
+  );
 
   for (const sdks of ['all', 'GA4-Hook', 'node-server']) {
     assert.ok(selectAnalysis(sdks).requiredJobs.includes('sonar'), `${sdks} must require Sonar`);
@@ -228,7 +233,7 @@ test('requires Sonar and rejects fork skips while allowing reporting-disabled re
   needs.sonar.result = 'skipped';
   // Fork PRs skip secret-bearing reporting jobs but cannot pass this aggregate gate.
   assert.deepEqual(failedRequiredJobs(needs, ['sonar', 'dependency-check']), ['sonar']);
-  // Only a reporting-disabled reusable call supplies the explicit allow list.
+  // Dependabot and reporting-disabled reusable calls supply the Sonar allow list.
   assert.deepEqual(failedRequiredJobs(needs, ['sonar', 'dependency-check'], ['sonar']), []);
 });
 

@@ -205,6 +205,10 @@ updates:
         update-types:
           - minor
           - patch
+    ignore:
+      # Own path packages (path: ../). Dependabot otherwise rewrites them to
+      # hosted versions with a version: pin.
+      - dependency-name: "feature_flags_toggly*"
   - package-ecosystem: cargo
     directories:
       - "**/*"

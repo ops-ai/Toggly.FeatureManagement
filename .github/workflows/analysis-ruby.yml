@@ -272,7 +272,7 @@ jobs:
     name: SonarQube Analysis
     runs-on: ubuntu-latest
     needs: [test-core, test-rails, test-cache, test-packed-hosts, dependency-check]
-    if: ${{ always() && toJSON(inputs.run_reporting) != 'false' }}
+    if: ${{ always() && toJSON(inputs.run_reporting) != 'false' && (github.event_name != 'pull_request' || github.event.pull_request.user.login != 'dependabot[bot]') }}
 
     steps:
       - name: Checkout code
@@ -511,7 +511,7 @@ jobs:
         with:
           needs-json: ${{ toJSON(needs) }}
           required-jobs: test-core,test-rails,test-cache,test-packed-hosts,smoke-test,lint,sonar,dependency-check
-          allow-skipped: ${{ toJSON(inputs.run_reporting) == 'false' && 'sonar,dependency-check' || 'none' }}
+          allow-skipped: ${{ toJSON(inputs.run_reporting) == 'false' && 'sonar,dependency-check' || github.event_name == 'pull_request' && github.event.pull_request.user.login == 'dependabot[bot]' && 'sonar' || 'none' }}
 
       - name: Generate summary
         run: |
