@@ -1,4 +1,4 @@
-## Unreleased
+## 1.12.0 — 2026-12-23
 
 ### Added
 - Typed flag getters `getStringValue`, `getNumberValue`, `getJsonValue<T>(…, isT?)`,
@@ -17,6 +17,8 @@
   envelopes are accepted on cold start [OPS-2102].
 
 ### Changed
+- Depends on `@ops-ai/toggly-hooks-types` `^1.5.0` so evaluated `{ enabled, valueType, value }`
+  envelopes resolve correctly for typed getters (older 1.4.x floors fail closed).
 - `engines.node` floor raised from `>=18` to `>=22` (Node 18 and 20 are EOL).
 - CI unit matrix exercises Node 22, 24, and 26.
 
