@@ -46,6 +46,10 @@ on:
         description: 'cli-v* tag to distribute (defaults to the latest cli-v* release)'
         required: false
         type: string
+      chocolatey_only:
+        description: 'Publish only Chocolatey (requires an explicit cli-v* tag)'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -72,9 +76,14 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           INPUT_TAG: ${{ inputs.tag }}
+          CHOCOLATEY_ONLY: ${{ inputs.chocolatey_only }}
           EVENT_TAG: ${{ github.event.release.tag_name }}
         run: |
           set -euo pipefail
+          if [[ "${CHOCOLATEY_ONLY:-false}" == "true" && -z "${INPUT_TAG:-}" ]]; then
+            echo "::error::Chocolatey-only distribution requires an explicit CLI release tag"
+            exit 1
+          fi
           TAG="${INPUT_TAG:-${EVENT_TAG:-}}"
           if [ -z "$TAG" ]; then
             # Other SDKs can publish many releases between CLI versions.
@@ -90,6 +99,7 @@ jobs:
           echo "version=${TAG#cli-v}" >> "$GITHUB_OUTPUT"
 
   homebrew:
+    if: ${{ !inputs.chocolatey_only }}
     name: Homebrew (homebrew-toggly)
     needs: resolve
     outputs:
@@ -164,6 +174,7 @@ jobs:
           Toggly.CLI/packaging/scripts/smoke-channel.sh "${{ needs.resolve.outputs.version }}" toggly
 
   scoop:
+    if: ${{ !inputs.chocolatey_only }}
     name: Scoop (toggly-cli-dist)
     needs: resolve
     outputs:
@@ -245,6 +256,7 @@ jobs:
           bash Toggly.CLI/packaging/scripts/smoke-channel.sh "${{ needs.resolve.outputs.version }}" toggly
 
   winget:
+    if: ${{ !inputs.chocolatey_only }}
     name: winget (Opsai.TogglyCLI)
     needs: resolve
     outputs:
@@ -358,6 +370,7 @@ jobs:
           choco push $nupkg --source https://push.chocolatey.org/
 
   apt-rpm:
+    if: ${{ !inputs.chocolatey_only }}
     name: apt + rpm (toggly-cli-dist gh-pages)
     needs: resolve
     outputs:
