@@ -107,7 +107,7 @@ test('each channel fails the run independently and the summary distinguishes a s
 test('WinGet uses matching 1.28.0 schemas and keeps the token off the command line', () => {
   for (const [suffix, type] of [['', 'version'], ['.installer', 'installer'], ['.locale.en-US', 'defaultLocale']]) {
     const template = read(`../../Toggly.CLI/packaging/winget/Opsai.TogglyCLI${suffix}.yaml.tmpl`);
-    assert.ok(template.includes(`$schema=https://aka.ms/winget-manifest.${type.toLowerCase()}.1.28.0.schema.json`));
+    assert.ok(template.includes(`$schema=https://aka.ms/winget-manifest.${type}.1.28.0.schema.json`));
     assert.ok(template.includes(`ManifestType: ${type}\nManifestVersion: 1.28.0\n`));
   }
   const winget = job(distribution, 'winget');
