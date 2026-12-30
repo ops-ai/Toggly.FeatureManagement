@@ -51,7 +51,10 @@ export default defineConfig({
       entry: resolve(__dirname, 'src/index.ts'),
       name: 'SvelteFeatureFlagsToggly',
       formats: ['es', 'cjs'],
-      fileName: (format) => `svelte-feature-flags-toggly.${format === 'es' ? 'es' : 'cjs'}`
+      // Emit `.es.js` so package.json `module` / `exports["."].import` resolve under Node ESM.
+      // Keep `.cjs` (not `.cjs.js`) to match `main` / `exports["."].require`.
+      fileName: (format) =>
+        `svelte-feature-flags-toggly.${format === 'es' ? 'es.js' : 'cjs'}`
     },
     rollupOptions: {
       external: [

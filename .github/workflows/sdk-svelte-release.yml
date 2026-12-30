@@ -131,6 +131,9 @@ jobs:
       - name: Build
         run: npm run build
 
+      - name: Verify packed ESM/CJS entries
+        run: npm run test:packed
+
       - name: Verify packed tarball
         uses: ./.github/actions/verify-package-tarball
         with:

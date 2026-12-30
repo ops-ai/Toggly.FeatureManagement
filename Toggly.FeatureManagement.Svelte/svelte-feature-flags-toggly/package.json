@@ -33,6 +33,7 @@
     "test": "vitest run",
     "typecheck": "svelte-check --tsconfig ./tsconfig.json",
     "test:coverage": "vitest run --coverage",
+    "test:packed": "node scripts/verify-packed-entries.mjs",
     "test:host": "node scripts/test-host.mjs && npm run test:browser-host",
     "test:browser-host": "node scripts/test-browser-host.mjs"
   },
