@@ -23,6 +23,37 @@ RSpec.describe Toggly::Evaluators::Targeting do
         expect(evaluator.evaluate(rule, context)).to be false
       end
 
+      it "compares each indexed identifier as a whole, including commas, with boolean IgnoreCase" do
+        params = { "IgnoreCase" => true, "Audience.Users:0" => nil, "Audience.Users:1" => "Ada,Ops" }
+        rule = { "parameters" => params }
+        expect(evaluator.evaluate(rule, Toggly::Context.new(identity: "ADA,OPS"))).to be true
+        expect(evaluator.evaluate(rule, Toggly::Context.new(identity: "Ada"))).to be false
+        params["IgnoreCase"] = false
+        expect(evaluator.evaluate(rule, Toggly::Context.new(identity: "ADA,OPS"))).to be false
+      end
+
+      it "keeps legacy comma-delimited and scalar user lists, including trimmed entries" do
+        context = Toggly::Context.new(identity: "42")
+        expect(evaluator.evaluate({ "Users" => " 1, , 42 , 99" }, context)).to be true
+        expect(evaluator.evaluate({ "users" => 42 }, context)).to be true
+      end
+
+      it "checks user exclusions and inclusions before groups and default rollout" do
+        context = Toggly::Context.new(identity: "ada", groups: ["staff"])
+        rule = { "IgnoreCase" => "TRUE", "users" => ["ADA"], "excluded_groups" => ["staff"] }
+        expect(evaluator.evaluate(rule, context)).to be true
+
+        exclude = { "IgnoreCase" => true, "excluded_users" => ["ADA"], "groups" => ["staff"], "Percentage" => 100 }
+        expect(evaluator.evaluate(exclude, context)).to be false
+      end
+
+      it "leaves groups case-sensitive and hashes the original identity for a partial rollout" do
+        context = Toggly::Context.new(identity: "Ada", groups: ["staff"])
+        rule = { "IgnoreCase" => true, "groups" => ["STAFF"], "Percentage" => 25 }
+        expect(Toggly::StickyHash).to receive(:compute_percentile).with("Ada", "feature").and_return(30)
+        expect(evaluator.evaluate(rule, context, feature_key: "feature")).to be false
+      end
+
       it "returns true when user is in list" do
         rule = { "users" => %w[user-1 user-2 user-3] }
         context = Toggly::Context.new(identity: "user-2")

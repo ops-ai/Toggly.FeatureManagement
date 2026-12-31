@@ -58,27 +58,25 @@ public final class TargetingEvaluator implements FilterEvaluator {
         Object usersValue = params.get("users");
         if (usersValue == null) usersValue = params.get("Users");
 
-        if (usersValue != null) {
-            String usersStr = usersValue.toString();
-            if (Arrays.stream(usersStr.split(","))
-                    .map(String::trim)
-                    .filter(s -> !s.isEmpty())
-                    .anyMatch(s -> expected.equals(ignoreCase ? s.toLowerCase(Locale.ROOT) : s))) {
-                return true;
-            }
+        if (usersValue != null && Arrays.stream(usersValue.toString().split(","))
+                .anyMatch(value -> matchesUserId(value, expected, ignoreCase))) {
+            return true;
         }
 
         // Try indexed 'Audience.Users:N' format
         for (Map.Entry<String, Object> entry : params.entrySet()) {
-            if (entry.getKey().startsWith("Audience.Users:") && entry.getValue() != null) {
-                String value = entry.getValue().toString().trim();
-                if (!value.isEmpty() && expected.equals(ignoreCase ? value.toLowerCase(Locale.ROOT) : value)) {
-                    return true;
-                }
+            if (entry.getKey().startsWith("Audience.Users:") && entry.getValue() != null
+                    && matchesUserId(entry.getValue().toString(), expected, ignoreCase)) {
+                return true;
             }
         }
 
         return false;
+    }
+
+    private static boolean matchesUserId(String candidate, String expected, boolean ignoreCase) {
+        String value = candidate.trim();
+        return !value.isEmpty() && expected.equals(ignoreCase ? value.toLowerCase(Locale.ROOT) : value);
     }
 
     private Set<String> getGroups(Map<String, Object> params) {

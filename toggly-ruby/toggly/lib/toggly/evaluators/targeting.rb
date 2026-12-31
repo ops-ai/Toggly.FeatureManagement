@@ -26,14 +26,8 @@ module Toggly
       def evaluate(rule, context, feature_key: nil)
         ctx = context || Context.anonymous
 
-        if ctx.identity?
-          ignore_case = rule_value(rule, "IgnoreCase").to_s.casecmp?("true")
-          identity = ignore_case ? ctx.identity.downcase : ctx.identity
-          matches = ->(user) { (ignore_case ? user.to_s.downcase : user.to_s) == identity }
-          excluded = rule_value(rule, "excludedUsers") || rule_value(rule, "excluded_users")
-          return false if Array(excluded).any?(&matches)
-          return true if matches_user?(rule, &matches)
-        end
+        user_match = user_decision(rule, ctx)
+        return user_match unless user_match.nil?
 
         groups = collect_groups(rule)
         excluded_groups = Array(rule_value(rule, "excludedGroups") || rule_value(rule, "excluded_groups"))
@@ -57,6 +51,18 @@ module Toggly
       end
 
       private
+
+      # A user exclusion is final. Only an unmatched user proceeds to groups and rollout.
+      def user_decision(rule, ctx)
+        return unless ctx.identity?
+
+        ignore_case = rule_value(rule, "IgnoreCase").to_s.casecmp?("true")
+        identity = ignore_case ? ctx.identity.downcase : ctx.identity
+        matches = ->(user) { (ignore_case ? user.to_s.downcase : user.to_s) == identity }
+        excluded = rule_value(rule, "excludedUsers") || rule_value(rule, "excluded_users")
+        return false if Array(excluded).any?(&matches)
+        return true if matches_user?(rule, &matches)
+      end
 
       def matches_user?(rule, &matches)
         users = []
