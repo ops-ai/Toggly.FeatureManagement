@@ -66,11 +66,15 @@ namespace Toggly.FeatureManagement
         public async Task<bool> IsEnabledAsync(string feature)
         {
             using var evaluationScope = _evaluationSnapshotScope?.BeginScope();
+            var provider = _definitions as TogglyFeatureProvider;
+            var generation = provider?.SegmentExperiments;
+            using var exposure = BeginExposure(generation, feature);
             bool allowed = await EvaluateUserOnlyAsync(feature).ConfigureAwait(false);
             allowed = await ApplySecurityAsync(feature, allowed).ConfigureAwait(false);
 
             //Notify usage stats service that it was checked
-            if (await CountExposureAsync(feature, null).ConfigureAwait(false))
+            if ((exposure == null || await exposure.MatchesAsync(allowed, _targeting, null).ConfigureAwait(false))
+                && ReferenceEquals(provider?.SegmentExperiments, generation))
                 await _featureUsageStatsProvider.RecordCheckAsync(feature, allowed).ConfigureAwait(false);
 
             return allowed;
@@ -86,21 +90,28 @@ namespace Toggly.FeatureManagement
         public async Task<bool> IsEnabledAsync<TContext>(string feature, TContext context)
         {
             using var evaluationScope = _evaluationSnapshotScope?.BeginScope();
+            var provider = _definitions as TogglyFeatureProvider;
+            var generation = provider?.SegmentExperiments;
+            using var exposure = BeginExposure(generation, feature);
             bool allowed = await EvaluateWithContextAsync(feature, context).ConfigureAwait(false);
             allowed = await ApplySecurityAsync(feature, allowed).ConfigureAwait(false);
 
             //Notify usage stats service that it was checked
-            if (await CountExposureAsync(feature, context).ConfigureAwait(false))
+            if ((exposure == null || await exposure.MatchesAsync(allowed, _targeting, context).ConfigureAwait(false))
+                && ReferenceEquals(provider?.SegmentExperiments, generation))
                 await _featureUsageStatsProvider.RecordUsageAsync(feature, context, allowed).ConfigureAwait(false);
 
             return allowed;
         }
 
-        private async Task<bool> CountExposureAsync(string feature, object? context)
+        private SegmentExperiment.Exposure? BeginExposure(IReadOnlyDictionary<string, SegmentExperiment>? generation,
+            string feature)
         {
-            if (!TryGetDefinition(feature, out var definition) || definition == null) return true;
-            var experiment = SegmentExperiment.Read(definition);
-            return experiment == null || experiment.Includes(await SegmentExperiment.IdentityAsync(_targeting, context).ConfigureAwait(false));
+            if (generation != null)
+                return generation.TryGetValue(feature, out var current) ? new SegmentExperiment.Exposure(current) : null;
+            if (!TryGetDefinition(feature, out var model) || model == null) return null;
+            var experiment = SegmentExperiment.Read(model);
+            return experiment == null ? null : new SegmentExperiment.Exposure(experiment);
         }
 
         private async Task<bool> EvaluateUserOnlyAsync(string feature)

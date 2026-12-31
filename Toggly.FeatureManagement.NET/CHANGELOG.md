@@ -21,7 +21,9 @@
 ### Added
 - Attribute segment experiment checks, counters, observations, and measurements only
   to eligible users with a matching targeting context. Membership refreshes replace
-  the attribution set. Ordinary feature targeting and global metrics are unchanged.
+  the attribution set. A missing request context or overlapping refresh suppresses
+  experiment attribution while preserving global metrics. Ordinary feature targeting
+  is unchanged.
 
 ## All .NET SDK packages 3.15.0 - 2026-11-16
 
