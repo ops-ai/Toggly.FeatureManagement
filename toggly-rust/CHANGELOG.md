@@ -7,7 +7,8 @@
 ### Fixed
 - Targeting now matches user IDs case-insensitively when a definition sets
   `IgnoreCase` to `true` or `"true"`. Omitting the setting or setting it to
-  `false` preserves case-sensitive matching.
+  `false` preserves case-sensitive matching. Unicode IDs such as `K` now match
+  `k` in either direction when case is ignored.
 
 ## 0.13.0
 

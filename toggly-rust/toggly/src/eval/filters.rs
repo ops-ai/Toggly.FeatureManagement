@@ -223,7 +223,9 @@ impl TargetingEvaluator {
             as_string(filter, "IgnoreCase").is_some_and(|v| v.eq_ignore_ascii_case("true"));
         let folded = ignore_case.then(|| identity.to_lowercase());
         let matches = |user: &str| match &folded {
-            Some(_) if user.is_ascii() => user.eq_ignore_ascii_case(identity),
+            Some(_) if user.is_ascii() && identity.is_ascii() => {
+                user.eq_ignore_ascii_case(identity)
+            }
             Some(expected) => user.to_lowercase() == *expected,
             None => user == identity,
         };
@@ -874,6 +876,22 @@ mod tests {
             .claim("role", "admin")
             .build();
         assert!(evaluator.evaluate("parity", &filter, &context).unwrap());
+    }
+
+    #[test]
+    fn indexed_ignore_case_is_symmetric_for_ascii_and_unicode() {
+        for (user, identity) in [("k", "K"), ("K", "k")] {
+            let context = EvalContext::with_identity(identity);
+            let mut filter =
+                make_filter("Targeting", serde_json::json!({"Audience.Users:0": user}));
+            assert!(!TargetingEvaluator
+                .evaluate("flag", &filter, &context)
+                .unwrap());
+            filter.parameters.insert("IgnoreCase".into(), true.into());
+            assert!(TargetingEvaluator
+                .evaluate("flag", &filter, &context)
+                .unwrap());
+        }
     }
 
     #[test]

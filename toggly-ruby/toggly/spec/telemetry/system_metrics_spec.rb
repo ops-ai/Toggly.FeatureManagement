@@ -65,16 +65,24 @@ RSpec.describe Toggly::Telemetry::SystemMetrics::Collector do
     expect(metrics).to include("MemoryWorkingSet").or include("CpuUsage").or eq([])
   end
 
-  it "reads linux statm rss when platform reports linux" do
+  def stub_linux_page_size_environment(value)
+    stub_const("RUBY_PLATFORM", "x86_64-linux")
+    allow(Process).to receive(:respond_to?).and_call_original
+    allow(Process).to receive(:respond_to?).with(:getpagesize).and_return(false)
+    hide_const("Etc::SC_PAGESIZE") if defined?(Etc::SC_PAGESIZE)
+    hide_const("Etc::SC_PAGE_SIZE") if defined?(Etc::SC_PAGE_SIZE)
+    allow(ENV).to receive(:fetch).with("PAGESIZE", 4096).and_return(value)
+  end
+
+  it "uses PAGESIZE for Linux statm RSS when system calls are unavailable" do
     collector = described_class.new(
       observe: ->(_m, _v) {},
       sampler: -> { [] }
     )
-    stub_const("RUBY_PLATFORM", "x86_64-linux")
+    stub_linux_page_size_environment("8192")
     allow(File).to receive(:read).with("/proc/self/statm").and_return("1 2 3 4")
-    allow(ENV).to receive(:fetch).with("PAGESIZE", 4096).and_return("4096")
     rss = collector.send(:read_linux_statm_rss)
-    expect(rss).to eq(2 * 4096)
+    expect(rss).to eq(2 * 8192)
   end
 
   it "returns nil from read_linux_statm_rss off linux or on IO errors" do
@@ -179,9 +187,8 @@ RSpec.describe Toggly::Telemetry::SystemMetrics::Collector do
       observe: ->(_m, _v) {},
       sampler: -> { [] }
     )
-    stub_const("RUBY_PLATFORM", "x86_64-linux")
+    stub_linux_page_size_environment("nope")
     allow(File).to receive(:read).with("/proc/self/statm").and_return("1 3 0")
-    allow(ENV).to receive(:fetch).with("PAGESIZE", 4096).and_return("nope")
     expect(collector.send(:read_linux_statm_rss)).to eq(3 * 4096)
   end
 
