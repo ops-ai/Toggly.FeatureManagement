@@ -16,6 +16,18 @@ class TargetingEvaluatorTest {
     private final TargetingEvaluator evaluator = TargetingEvaluator.INSTANCE;
 
     @Test
+    void indexedUsersRequireExplicitIgnoreCase() {
+        EvaluationContext context = EvaluationContext.builder().identity("alice").build();
+        Map<String, Object> params = new HashMap<>();
+        params.put("Audience.Users:0", "Alice");
+        assertFalse(evaluator.evaluate(FeatureFilter.of("Targeting", params), "flag", context));
+        params.put("IgnoreCase", "invalid");
+        assertFalse(evaluator.evaluate(FeatureFilter.of("Targeting", params), "flag", context));
+        params.put("IgnoreCase", "True");
+        assertTrue(evaluator.evaluate(FeatureFilter.of("Targeting", params), "flag", context));
+    }
+
+    @Test
     void shouldMatchTargetedUser() {
         Map<String, Object> params = new HashMap<>();
         params.put("users", "user-123,user-456");

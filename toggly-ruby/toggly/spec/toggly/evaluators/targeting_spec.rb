@@ -11,6 +11,18 @@ RSpec.describe Toggly::Evaluators::Targeting do
 
   describe "#evaluate" do
     context "user targeting" do
+      it "only ignores case when explicitly requested and still honors exclusions" do
+        context = Toggly::Context.new(identity: "alice")
+        rule = { "Audience.Users:0" => "Alice" }
+        expect(evaluator.evaluate(rule, context)).to be false
+        rule["IgnoreCase"] = "invalid"
+        expect(evaluator.evaluate(rule, context)).to be false
+        rule["IgnoreCase"] = "True"
+        expect(evaluator.evaluate(rule, context)).to be true
+        rule["excludedUsers"] = ["ALICE"]
+        expect(evaluator.evaluate(rule, context)).to be false
+      end
+
       it "returns true when user is in list" do
         rule = { "users" => %w[user-1 user-2 user-3] }
         context = Toggly::Context.new(identity: "user-2")

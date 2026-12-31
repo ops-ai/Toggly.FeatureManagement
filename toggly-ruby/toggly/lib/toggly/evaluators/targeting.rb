@@ -26,12 +26,13 @@ module Toggly
       def evaluate(rule, context, feature_key: nil)
         ctx = context || Context.anonymous
 
-        users = collect_users(rule)
-        excluded_users = Array(rule_value(rule, "excludedUsers") || rule_value(rule, "excluded_users"))
-
         if ctx.identity?
-          return false if excluded_users.any? { |u| u.to_s == ctx.identity }
-          return true if users.include?(ctx.identity)
+          ignore_case = rule_value(rule, "IgnoreCase").to_s.casecmp?("true")
+          identity = ignore_case ? ctx.identity.downcase : ctx.identity
+          matches = ->(user) { (ignore_case ? user.to_s.downcase : user.to_s) == identity }
+          excluded = rule_value(rule, "excludedUsers") || rule_value(rule, "excluded_users")
+          return false if Array(excluded).any?(&matches)
+          return true if matches_user?(rule, &matches)
         end
 
         groups = collect_groups(rule)
@@ -57,15 +58,14 @@ module Toggly
 
       private
 
-      def collect_users(rule)
+      def matches_user?(rule, &matches)
         users = []
         append_list_values(users, rule_value(rule, "users") || rule_value(rule, "Users"))
-        SegmentHelpers.parameters(rule).each do |key, value|
-          next unless key.to_s.start_with?("Audience.Users:") && value
+        return true if users.any?(&matches)
 
-          users << value.to_s
+        SegmentHelpers.parameters(rule).any? do |key, value|
+          key.to_s.start_with?("Audience.Users:") && value && matches.call(value)
         end
-        users.uniq
       end
 
       def collect_groups(rule)
