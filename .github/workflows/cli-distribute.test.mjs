@@ -112,6 +112,29 @@ test('WinGet links to the canonical CLI documentation', () => {
   assert.ok(locale.includes(`Documentation: ${docs}\n`));
 });
 
+test('Chocolatey retries require a specific tag and skip every other channel', () => {
+  assert.match(distribution.split('  workflow_dispatch:')[1], /chocolatey_only:\n[^\n]+\n        type: boolean\n        default: false/);
+  for (const channel of channels) {
+    const conditions = job(distribution, channel).match(/^    if: .*$/gm) ?? [];
+    assert.deepEqual(conditions, channel === 'chocolatey' ? [] : ['    if: ${{ !inputs.chocolatey_only }}'], channel);
+  }
+  assert.ok(job(distribution, 'resolve').includes('CHOCOLATEY_ONLY: ${{ inputs.chocolatey_only }}'));
+  const missing = runStep('resolve', { CHOCOLATEY_ONLY: 'true' }, 'gh() { exit 99; }\n');
+  assert.equal(missing.status, 1);
+  assert.match(missing.stdout, /explicit.*tag/);
+  assert.equal(missing.output, '');
+  const retry = runStep('resolve', { CHOCOLATEY_ONLY: 'true', INPUT_TAG: 'cli-v0.5.0' });
+  assert.equal(retry.status, 0, retry.stderr);
+  assert.equal(retry.output, 'tag=cli-v0.5.0\nversion=0.5.0\n');
+});
+
+test('Chocolatey metadata and description use the mirrored CDN icon', () => {
+  const spec = read('../../Toggly.CLI/packaging/chocolatey/toggly-cli.nuspec.tmpl');
+  const icon = 'https://cdn.jsdelivr.net/gh/ops-ai/toggly-cli-dist@main/assets/package-icon.png';
+  assert.ok(spec.includes(`<iconUrl>${icon}</iconUrl>`));
+  assert.ok(spec.includes(`![Toggly](${icon})`));
+});
+
 test('WinGet uses matching 1.28.0 schemas and keeps the token off the command line', () => {
   for (const [suffix, type] of [['', 'version'], ['.installer', 'installer'], ['.locale.en-US', 'defaultLocale']]) {
     const template = read(`../../Toggly.CLI/packaging/winget/Opsai.TogglyCLI${suffix}.yaml.tmpl`);
