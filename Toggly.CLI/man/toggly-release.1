@@ -1,6 +1,6 @@
 .\" Generated from Docs/command-catalog.json — do not edit by hand.
 .\" Regenerate: ./Toggly.CLI/scripts/generate-manpages.py
-.TH TOGGLY-RELEASE 1 "2026-10-03" "Toggly CLI" "User Commands"
+.TH TOGGLY-RELEASE 1 "2026-12-30" "Toggly CLI" "User Commands"
 .SH NAME
 toggly-release \- List, inspect, and manage releases
 .SH SYNOPSIS
@@ -112,7 +112,7 @@ OAuth2 client secret (or set TOGGLY_CLIENT_SECRET)
 OAuth2 authority URL (defaults to https://auth\&.toggly\&.io)
 .TP
 .B \-\-base\-url
-Base URL for Toggly API (defaults to https://app\&.toggly\&.io/api)
+Base URL for Toggly API (defaults to https://app\&.toggly\&.io/api/v2)
 .TP
 .B \-\-verbose
 Enable verbose output
@@ -144,6 +144,10 @@ Runtime or API error (including HTTP 404)
 .B 2
 Usage, validation, missing auth, or missing \-\-app/\-\-env when no context
 default is set
+.TP
+.B 3
+Environment change pending approval\&. Record the change ID and stop dependent
+steps\&.
 .SH SEE ALSO
 toggly\-feature(1), toggly\-app(1), toggly(1).
 .SH ONLINE DOCS

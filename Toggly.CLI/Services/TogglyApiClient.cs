@@ -293,22 +293,26 @@ public class TogglyApiClient
     /// <summary>
     /// Update feature configuration on a specific environment
     /// </summary>
-    public async Task<List<FeatureFilter>> UpdateFeatureEnvironmentAsync(
+    public async Task<EnvironmentWriteResult> UpdateFeatureEnvironmentAsync(
         string applicationId,
         string environment,
         string featureKey,
         List<FeatureFilter> filters,
+        Guid idempotencyKey,
         CancellationToken cancellationToken = default)
     {
+        if (idempotencyKey == Guid.Empty)
+            throw new ArgumentException("A nonempty idempotency key is required.", nameof(idempotencyKey));
+
         await EnsureAuthAsync(cancellationToken);
-        var response = await _httpClient.PutAsJsonAsync(
-            $"{_baseUrl}{CliApiRoutes.FeatureInEnvironment(applicationId, environment, featureKey)}",
-            filters,
-            TogglyJsonSerializerContext.Default.ListFeatureFilter,
-            cancellationToken);
-        await EnsureSuccessOrThrowAsync(response, $"Feature '{featureKey}' in environment '{environment}'");
-        return await response.Content.ReadFromJsonAsync(TogglyJsonSerializerContext.Default.ListFeatureFilter, cancellationToken)
-            ?? throw new InvalidOperationException("Failed to deserialize feature filters response");
+        using var request = new HttpRequestMessage(HttpMethod.Put,
+            $"{_baseUrl}{CliApiRoutes.FeatureInEnvironment(applicationId, environment, featureKey)}")
+        {
+            Content = JsonContent.Create(filters, TogglyJsonSerializerContext.Default.ListFeatureFilter)
+        };
+        request.Headers.Add("Idempotency-Key", idempotencyKey.ToString("D"));
+        using var response = await _httpClient.SendAsync(request, cancellationToken);
+        return await EnvironmentWriteResult.ReadAsync(response, cancellationToken);
     }
 
     private async Task<T> GetJsonAsync<T>(
@@ -350,8 +354,13 @@ public class TogglyApiClient
 
     private static async Task EnsureSuccessOrThrowAsync(HttpResponseMessage response, string resource)
     {
-        if (response.IsSuccessStatusCode)
+        if (response.StatusCode is HttpStatusCode.OK or HttpStatusCode.Created)
             return;
+
+        // Only the environment writer understands staged changes. An unexpected
+        // acceptance or partial result cannot confirm any other operation.
+        if (response.IsSuccessStatusCode)
+            throw new InvalidOperationException($"Unexpected API response (HTTP {(int)response.StatusCode}).");
 
         if (response.StatusCode == HttpStatusCode.NotFound)
             throw new InvalidOperationException($"{resource} not found.");

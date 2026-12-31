@@ -42,7 +42,7 @@ public static class CliApplication
             description: "OAuth2 authority URL (defaults to https://auth.toggly.io)");
         var baseUrlOption = new Option<string?>(
             "--base-url",
-            description: "Base URL for Toggly API (defaults to https://app.toggly.io/api)");
+            description: $"Base URL for Toggly API (defaults to {Constants.DefaultBaseUrl})");
         var verboseOption = new Option<bool>(
             "--verbose",
             description: "Enable verbose output");

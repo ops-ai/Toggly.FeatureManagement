@@ -1,6 +1,6 @@
 .\" Generated from Docs/command-catalog.json — do not edit by hand.
 .\" Regenerate: ./Toggly.CLI/scripts/generate-manpages.py
-.TH TOGGLY-FEATURE 1 "2026-10-03" "Toggly CLI" "User Commands"
+.TH TOGGLY-FEATURE 1 "2026-12-30" "Toggly CLI" "User Commands"
 .SH NAME
 toggly-feature \- List, inspect, and manage features
 .SH SYNOPSIS
@@ -38,9 +38,10 @@ update\-environment'\&.
 .PP
 Aliases: update\-feature.
 .SS update\-environment
-Update feature configuration on a specific environment\&. Combine \-\-enable,
-\-\-percentage, \-\-targeting\-*, \-\-time\-window\-*, and/or \-\-filters
-(validated via the standard filter catalog), or specify \-\-disable alone\&.
+Update feature configuration on a specific environment\&. Pending changes
+print a change ID and exit with code 3\&. Combine \-\-enable, \-\-percentage,
+\-\-targeting\-*, \-\-time\-window\-*, and/or \-\-filters (validated via the
+standard filter catalog), or specify \-\-disable alone\&.
 .PP
 .B toggly\-cli feature update\-environment \-\-feature\-key <key> [\-\-app <id>] [\-\-env <name>] (\-\-disable | [filter\-options] [\-\-filters <json>]) [options]
 .PP
@@ -174,6 +175,10 @@ Build a TimeWindow base filter ending at this ISO\-8601 timestamp
 .PP
 Options for feature update\-environment:
 .TP
+.B \-\-idempotency\-key
+Nonempty UUID for a single write\&. Defaults to a fresh UUID\&. Reuse only for
+identical retries\&.
+.TP
 .B \-\-app, \-\-application\-id
 Application id (or set via 'toggly context set \-\-app')
 .TP
@@ -227,7 +232,7 @@ OAuth2 client secret (or set TOGGLY_CLIENT_SECRET)
 OAuth2 authority URL (defaults to https://auth\&.toggly\&.io)
 .TP
 .B \-\-base\-url
-Base URL for Toggly API (defaults to https://app\&.toggly\&.io/api)
+Base URL for Toggly API (defaults to https://app\&.toggly\&.io/api/v2)
 .TP
 .B \-\-verbose
 Enable verbose output
@@ -282,6 +287,10 @@ Runtime or API error (including HTTP 404)
 .B 2
 Usage, validation, missing auth, or missing \-\-app/\-\-env when no context
 default is set
+.TP
+.B 3
+Environment change pending approval\&. Record the change ID and stop dependent
+steps\&.
 .SH SEE ALSO
 toggly\-app(1), toggly\-env(1), toggly\-release(1), toggly(1).
 .SH ONLINE DOCS

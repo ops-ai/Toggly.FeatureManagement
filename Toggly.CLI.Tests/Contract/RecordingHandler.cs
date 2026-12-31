@@ -10,10 +10,21 @@ internal sealed class RecordingHandler(Func<HttpRequestMessage, HttpResponseMess
 {
     public List<HttpRequestMessage> Requests { get; } = [];
 
-    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
-        Requests.Add(request);
-        return Task.FromResult(responseFactory(request));
+        // Capture the wire request while its content is still available. Production
+        // code can dispose its HttpRequestMessage immediately after receiving a reply.
+        var snapshot = new HttpRequestMessage(request.Method, request.RequestUri);
+        foreach (var header in request.Headers)
+            snapshot.Headers.TryAddWithoutValidation(header.Key, header.Value);
+        if (request.Content != null)
+        {
+            snapshot.Content = new ByteArrayContent(await request.Content.ReadAsByteArrayAsync(cancellationToken));
+            foreach (var header in request.Content.Headers)
+                snapshot.Content.Headers.TryAddWithoutValidation(header.Key, header.Value);
+        }
+        Requests.Add(snapshot);
+        return responseFactory(request);
     }
 }
 

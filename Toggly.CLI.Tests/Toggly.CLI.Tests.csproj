@@ -25,6 +25,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <None Update="Contract/Fixtures/PendingChange.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\Toggly.CLI\Contracts\cli-ops-routes.json"
           Link="Contracts\cli-ops-routes.json"
           CopyToOutputDirectory="PreserveNewest" />

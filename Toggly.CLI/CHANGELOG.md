@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.6.0
+
+2026-12-30
+
+### Added
+- Use `--idempotency-key <uuid>` to retry an identical environment change or Unleash import. Each environment update in an import gets a distinct key.
+
+### Changed
+- `feature update-environment`, `update-feature-environment` and `migrate unleash --apply` print the change ID and exit with code 3 when approval is pending. Stop deployment on any nonzero exit. Imports stop at the first pending write and preserve earlier changes.
+- With `--json`, a completed import returns counts. Applied environment updates still return filter arrays, or an applied status when the server returns an empty body.
+- The default management URL now includes `/api/v2`. Explicit base URLs remain unchanged.
+
+### Fixed
+- Unexpected success codes and malformed environment replies stop the command. Failed environment writes no longer print raw server or transport errors.
+
 ## 0.5.0
 
 2026-10-03

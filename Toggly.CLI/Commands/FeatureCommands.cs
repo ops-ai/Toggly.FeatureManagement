@@ -53,6 +53,7 @@ public static class FeatureCommands
         Option<string?> ApplicationId,
         Option<string?> Environment,
         Option<string> FeatureKey,
+        Option<string?> IdempotencyKey,
         Option<bool> Disable,
         Option<string?> Filters,
         FilterBuilderOptions FilterBuilder);
@@ -344,6 +345,7 @@ public static class FeatureCommands
             applicationIdOption,
             environmentOption,
             featureKeyOption,
+            EnvironmentWriteCommand.AddKeyOption(command),
             disableOption,
             filtersOption,
             filterBuilderOptions);
@@ -519,13 +521,15 @@ public static class FeatureCommands
             return;
         }
 
-        await CommandOptions.RunApiAsync(context, cli, "Error updating feature environment", async () =>
+        await EnvironmentWriteCommand.RunAsync(context, cli, options.IdempotencyKey, async key =>
         {
-            var updatedFilters = await apiClient.UpdateFeatureEnvironmentAsync(
-                applicationId,
-                environment,
-                featureKey,
-                filterList);
+            var result = await apiClient.UpdateFeatureEnvironmentAsync(
+                applicationId, environment, featureKey, filterList, key, context.GetCancellationToken());
+            if (result.Filters is not { } updatedFilters)
+            {
+                await EnvironmentWriteCommand.ReportAsync(context, cli, result);
+                return;
+            }
 
             if (cli.Output.IsJson(context))
             {

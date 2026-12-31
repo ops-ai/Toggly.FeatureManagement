@@ -1,5 +1,7 @@
+using System.Buffers.Binary;
 using System.CommandLine;
 using System.CommandLine.Invocation;
+using System.Security.Cryptography;
 using System.Text.Json;
 using Toggly.CLI.Models;
 using Toggly.CLI.Output;
@@ -18,7 +20,13 @@ public static class MigrateCommands
         bool Apply,
         bool DryRun,
         Option<string?> AppOption,
-        Option<string?> EnvOption);
+        Option<string?> EnvOption,
+        Option<string?> IdempotencyKey);
+
+    public sealed record UnleashApplySummary(int Created, int Updated)
+    {
+        public string Status => "applied";
+    }
 
     private sealed record UnleashApplyContext(
         string ApplicationId,
@@ -62,6 +70,7 @@ public static class MigrateCommands
         command.AddOption(envOption);
         command.AddOption(dryRunOption);
         command.AddOption(applyOption);
+        var keyOption = EnvironmentWriteCommand.AddKeyOption(command);
 
         command.SetHandler(async (InvocationContext context) =>
         {
@@ -74,7 +83,8 @@ public static class MigrateCommands
                     context.ParseResult.GetValueForOption(applyOption),
                     context.ParseResult.GetValueForOption(dryRunOption),
                     appOption,
-                    envOption));
+                    envOption,
+                    keyOption));
         });
 
         return command;
@@ -137,11 +147,12 @@ public static class MigrateCommands
         if (apiClient is null)
             return;
 
-        await CommandOptions.RunApiAsync(context, cli, "Error applying Unleash import", () =>
+        await EnvironmentWriteCommand.RunAsync(context, cli, options.IdempotencyKey, key =>
             ApplyUnleashImportAsync(
                 context,
                 cli,
                 apiClient,
+                key,
                 new UnleashApplyContext(
                     applicationId,
                     environment,
@@ -178,6 +189,7 @@ public static class MigrateCommands
         InvocationContext context,
         CliCommandContext cli,
         TogglyApiClient apiClient,
+        Guid importKey,
         UnleashApplyContext apply)
     {
         var existing = await apiClient.ListFeaturesAsync(apply.ApplicationId, context.GetCancellationToken());
@@ -188,16 +200,23 @@ public static class MigrateCommands
         var created = 0;
         var updated = 0;
 
-        foreach (var item in apply.Plan.Items)
+        for (var index = 0; index < apply.Plan.Items.Count; index++)
         {
+            var item = apply.Plan.Items[index];
             if (existingKeys.Contains(item.FeatureKey))
             {
-                await apiClient.UpdateFeatureEnvironmentAsync(
+                var result = await apiClient.UpdateFeatureEnvironmentAsync(
                     apply.ApplicationId,
                     apply.Environment,
                     item.FeatureKey,
                     item.Filters,
+                    ImportRowKey(importKey, index),
                     context.GetCancellationToken());
+                if (result.ChangeId != null)
+                {
+                    await EnvironmentWriteCommand.ReportAsync(context, cli, result);
+                    return;
+                }
                 updated++;
                 continue;
             }
@@ -218,12 +237,30 @@ public static class MigrateCommands
             created++;
         }
 
-        await cli.Output.WriteLinesAsync([
-            $"Applied Unleash import into app '{apply.ApplicationId}' environment '{apply.Environment}'",
-            $"Created: {created}  Updated: {updated}",
-            apply.ReportText,
-            .. apply.SkippedImportWarnings
-        ]);
+        await cli.Output.WriteAsync(
+            context,
+            new UnleashApplySummary(created, updated),
+            TogglyJsonSerializerContext.Default.UnleashApplySummary,
+            summary => [
+                $"Applied Unleash import into app '{apply.ApplicationId}' environment '{apply.Environment}'",
+                $"Created: {summary.Created}  Updated: {summary.Updated}",
+                apply.ReportText,
+                .. apply.SkippedImportWarnings
+            ]);
+    }
+
+    // Use the absolute row, including creates, so retries do not shift later keys
+    // when a previously created feature now exists. The payload is intentionally
+    // excluded so changes at the same position conflict with an outstanding request.
+    private static Guid ImportRowKey(Guid importKey, int index)
+    {
+        Span<byte> seed = stackalloc byte[20];
+        importKey.TryWriteBytes(seed, bigEndian: true, out _);
+        BinaryPrimitives.WriteInt32BigEndian(seed[16..], index);
+        var hash = SHA256.HashData(seed);
+        hash[6] = (byte)((hash[6] & 0x0f) | 0x80); // UUIDv8
+        hash[8] = (byte)((hash[8] & 0x3f) | 0x80);
+        return new Guid(hash.AsSpan(0, 16), bigEndian: true);
     }
 
     internal static UnleashImportPlan BuildImportPlan(IReadOnlyList<UnleashFeatureDto> features)
