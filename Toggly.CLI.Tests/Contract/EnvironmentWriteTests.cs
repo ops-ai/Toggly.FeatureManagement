@@ -189,7 +189,9 @@ public class EnvironmentWriteTests
                     "--app", "shop", "--env", "Production", "--idempotency-key", Key, "--json"]);
                 Assert.Equal(3, result.Exit);
                 AssertPendingJson(result.Output);
-                Assert.Empty(result.Error);
+                using var report = JsonDocument.Parse(result.Error);
+                Assert.Equal(2, report.RootElement.GetProperty("pendingRow").GetInt32());
+                Assert.Equal(3, report.RootElement.GetProperty("compatibility").GetProperty("skippedCount").GetInt32());
             }
             Assert.Equal(6, handler.Requests.Count);
             Assert.DoesNotContain(handler.Requests, r => r.Method == HttpMethod.Post);
@@ -275,6 +277,110 @@ public class EnvironmentWriteTests
         Assert.Equal(1, result.Exit);
         Assert.DoesNotContain("hidden", result.Error);
         Assert.Contains("retry", result.Error, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Theory]
+    [InlineData("GET", null)]
+    [InlineData("put", null)]
+    [InlineData("PUT", "/other")]
+    [InlineData("PUT", "/api/v2/applications/shop/environments/production/features/checkout")]
+    [InlineData("PUT", "https://other.example.test/api/v2/applications/shop/environments/Production/features/checkout")]
+    public async Task RejectsAResponseForAnotherRequest(string method, string? target)
+    {
+        using var handler = new RecordingHandler(request =>
+        {
+            var response = Response("applied");
+            var uri = request.RequestUri!;
+            response.RequestMessage = new HttpRequestMessage(
+                new HttpMethod(method), target == null ? uri : new Uri(uri, target));
+            return response;
+        });
+
+        var result = await InvokeWrite(handler, "--json");
+        Assert.Equal(1, result.Exit);
+        Assert.Empty(result.Output);
+        Assert.DoesNotContain("other", result.Error);
+    }
+
+    [Fact]
+    public async Task RejectsAMutatedOriginalRequestEvenWhenResponseIsPending()
+    {
+        using var handler = new RecordingHandler(request =>
+        {
+            request.RequestUri = new Uri(request.RequestUri!, "/other");
+            var response = Response("pending");
+            response.RequestMessage = request;
+            return response;
+        });
+        var result = await InvokeWrite(handler, "--json");
+        Assert.Equal(1, result.Exit);
+        Assert.Empty(result.Output);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task MigrationJsonReportsSafePlanWarningsEvenWhenItStopsEarly(bool pending)
+    {
+        var path = Path.GetTempFileName();
+        try
+        {
+            await File.WriteAllTextAsync(path, """
+                [
+                  {"name":"checkout","enabled":true,"strategies":[{"name":"hidden-custom"}]},
+                  {"name":"coupon","enabled":true,"strategies":[{"name":"default","constraints":[
+                    {"contextName":"hidden-field","operator":"IN","values":["hidden-value"]}]}]},
+                  {"name":"hidden-later","enabled":true,"strategies":[{"name":"default"}]}
+                ]
+                """);
+            using var handler = new RecordingHandler(request =>
+            {
+                if (request.Method == HttpMethod.Get)
+                    return ContractHttp.Json("""
+                        [{"name":"Checkout","featureKey":"checkout"},{"name":"Coupon","featureKey":"coupon"},
+                         {"name":"Later","featureKey":"hidden-later"}]
+                        """);
+                return pending && request.RequestUri!.AbsolutePath.EndsWith("/coupon", StringComparison.Ordinal)
+                    ? Response("pending") : Response("applied");
+            });
+
+            var result = await Invoke(handler, ["migrate", "unleash", "--file", path,
+                "--app", "shop", "--env", "Production", "--apply", "--json"]);
+            Assert.Equal(pending ? 3 : 0, result.Exit);
+            Assert.Equal(pending ? 3 : 4, handler.Requests.Count);
+            Assert.DoesNotContain("hidden", result.Output + result.Error);
+            using var output = JsonDocument.Parse(result.Output);
+            if (pending)
+            {
+                AssertPendingJson(result.Output);
+                Assert.StartsWith("{", result.Error);
+            }
+            else
+            {
+                Assert.Empty(result.Error);
+                Assert.Equal("applied", output.RootElement.GetProperty("status").GetString());
+                Assert.Equal(3, output.RootElement.GetProperty("updated").GetInt32());
+                Assert.True(output.RootElement.TryGetProperty("compatibility", out _));
+            }
+            using var details = pending ? JsonDocument.Parse(result.Error) : null;
+            var report = (details ?? output).RootElement.GetProperty("compatibility");
+            Assert.Equal(1, report.GetProperty("mappedCount").GetInt32());
+            Assert.Equal(1, report.GetProperty("partialCount").GetInt32());
+            Assert.Equal(1, report.GetProperty("skippedCount").GetInt32());
+            var warnings = report.GetProperty("warnings");
+            Assert.Equal(2, warnings.GetArrayLength());
+            Assert.Equal(1, warnings[0].GetProperty("row").GetInt32());
+            Assert.Equal("skipped", warnings[0].GetProperty("mapping").GetString());
+            Assert.Contains("off", warnings[0].GetProperty("message").GetString());
+            Assert.Equal(2, warnings[1].GetProperty("row").GetInt32());
+            Assert.Equal("partial", warnings[1].GetProperty("mapping").GetString());
+            Assert.Contains("AlwaysOn", warnings[1].GetProperty("message").GetString());
+            Assert.Contains("constraints were omitted", warnings[1].GetProperty("message").GetString(), StringComparison.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
     }
 
     private static string RequestKey(HttpRequestMessage request)

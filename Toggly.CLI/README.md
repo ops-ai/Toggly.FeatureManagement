@@ -64,7 +64,8 @@ each job. Updating the wrapper alone leaves the previous CLI in use.
 `PUT /api/v2/applications/{app}/environments/{env}/features/{key}`. The default
 management URL is `https://app.toggly.io/api/v2`. A custom `--base-url` or
 `TOGGLY_BASE_URL` supplies the full prefix. Include the API version when
-connecting directly to Toggly.
+connecting directly to Toggly. Use the final URL. The CLI refuses management
+redirects and rejects write responses from a different method or URL.
 
 | Exit | Meaning | Script behavior |
 | --- | --- | --- |
@@ -92,6 +93,15 @@ It stops on the first pending change or failure. Earlier changes may have
 applied. Reconcile those changes before replaying an identical export in the
 same order. Creating a missing feature uses a separate POST without pending
 deduplication.
+
+For `migrate unleash --apply --json`, a completed import includes
+`compatibility` on stdout. On exit 3, stdout still contains only the pending
+status and change ID. Read the separate JSON line on stderr for `pendingRow`
+and `compatibility`. The compatibility counts (`mappedCount`, `partialCount`,
+`skippedCount`) and `warnings` cover the entire plan, including unsubmitted
+rows. Row numbers start at 1 in dry-run order and exclude nameless entries.
+Check each warning before deployment. Omitted constraints can leave an
+AlwaysOn filter unrestricted. Skipped strategies may leave a feature off.
 
 ### GitHub Actions
 

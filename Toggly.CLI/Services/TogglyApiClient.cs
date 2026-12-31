@@ -231,9 +231,8 @@ public class TogglyApiClient
     /// </summary>
     public async Task<ReleaseModel> CreateReleaseAsync(CreateReleaseRequest request, CancellationToken cancellationToken = default)
     {
-        await EnsureAuthAsync(cancellationToken);
-        var response = await _httpClient.PostAsJsonAsync(
-            $"{_baseUrl}{CliApiRoutes.Releases}",
+        using var response = await SendWriteAsync(
+            HttpMethod.Post, CliApiRoutes.Releases,
             request,
             TogglyJsonSerializerContext.Default.CreateReleaseRequest,
             cancellationToken);
@@ -247,9 +246,8 @@ public class TogglyApiClient
     /// </summary>
     public async Task<AssociateBuildResponse> AssociateBuildAsync(AssociateBuildRequest request, CancellationToken cancellationToken = default)
     {
-        await EnsureAuthAsync(cancellationToken);
-        var response = await _httpClient.PostAsJsonAsync(
-            $"{_baseUrl}{CliApiRoutes.AssociateBuild}",
+        using var response = await SendWriteAsync(
+            HttpMethod.Post, CliApiRoutes.AssociateBuild,
             request,
             TogglyJsonSerializerContext.Default.AssociateBuildRequest,
             cancellationToken);
@@ -263,9 +261,8 @@ public class TogglyApiClient
     /// </summary>
     public async Task<FeatureDefinition> CreateFeatureAsync(string applicationId, FeatureDefinitionCreateModel model, CancellationToken cancellationToken = default)
     {
-        await EnsureAuthAsync(cancellationToken);
-        var response = await _httpClient.PostAsJsonAsync(
-            $"{_baseUrl}{CliApiRoutes.FeatureList(applicationId)}",
+        using var response = await SendWriteAsync(
+            HttpMethod.Post, CliApiRoutes.FeatureList(applicationId),
             model,
             TogglyJsonSerializerContext.Default.FeatureDefinitionCreateModel,
             cancellationToken);
@@ -279,9 +276,8 @@ public class TogglyApiClient
     /// </summary>
     public async Task<FeatureDefinition> UpdateFeatureAsync(string applicationId, string featureKey, FeatureDefinition model, CancellationToken cancellationToken = default)
     {
-        await EnsureAuthAsync(cancellationToken);
-        var response = await _httpClient.PutAsJsonAsync(
-            $"{_baseUrl}{CliApiRoutes.Feature(applicationId, featureKey)}",
+        using var response = await SendWriteAsync(
+            HttpMethod.Put, CliApiRoutes.Feature(applicationId, featureKey),
             model,
             TogglyJsonSerializerContext.Default.FeatureDefinition,
             cancellationToken);
@@ -304,15 +300,42 @@ public class TogglyApiClient
         if (idempotencyKey == Guid.Empty)
             throw new ArgumentException("A nonempty idempotency key is required.", nameof(idempotencyKey));
 
-        await EnsureAuthAsync(cancellationToken);
-        using var request = new HttpRequestMessage(HttpMethod.Put,
-            $"{_baseUrl}{CliApiRoutes.FeatureInEnvironment(applicationId, environment, featureKey)}")
-        {
-            Content = JsonContent.Create(filters, TogglyJsonSerializerContext.Default.ListFeatureFilter)
-        };
-        request.Headers.Add("Idempotency-Key", idempotencyKey.ToString("D"));
-        using var response = await _httpClient.SendAsync(request, cancellationToken);
+        using var response = await SendWriteAsync(
+            HttpMethod.Put, CliApiRoutes.FeatureInEnvironment(applicationId, environment, featureKey),
+            filters, TogglyJsonSerializerContext.Default.ListFeatureFilter, cancellationToken, idempotencyKey);
         return await EnvironmentWriteResult.ReadAsync(response, cancellationToken);
+    }
+
+    private async Task<HttpResponseMessage> SendWriteAsync<T>(
+        HttpMethod method,
+        string path,
+        T body,
+        JsonTypeInfo<T> typeInfo,
+        CancellationToken cancellationToken,
+        Guid? idempotencyKey = null)
+    {
+        await EnsureAuthAsync(cancellationToken);
+        // A custom transport can mutate the original request during a redirect.
+        // Keep the destination and method independent of the request object.
+        var destination = new Uri(_baseUrl + path, UriKind.Absolute);
+        using var request = new HttpRequestMessage(method, destination)
+        {
+            Content = JsonContent.Create(body, typeInfo)
+        };
+        if (idempotencyKey.HasValue)
+            request.Headers.Add("Idempotency-Key", idempotencyKey.Value.ToString("D"));
+
+        var response = await _httpClient.SendAsync(request, cancellationToken);
+        var final = response.RequestMessage;
+        if (final?.RequestUri is not { IsAbsoluteUri: true } actual ||
+            !string.Equals(final.Method.Method, method.Method, StringComparison.Ordinal) ||
+            !string.Equals(actual.AbsoluteUri, destination.AbsoluteUri, StringComparison.Ordinal) ||
+            (int)response.StatusCode is >= 300 and < 400)
+        {
+            response.Dispose();
+            throw new EnvironmentWriteException("Unexpected management response. Verify the API URL and change queue.");
+        }
+        return response;
     }
 
     private async Task<T> GetJsonAsync<T>(
@@ -354,7 +377,8 @@ public class TogglyApiClient
 
     private static async Task EnsureSuccessOrThrowAsync(HttpResponseMessage response, string resource)
     {
-        if (response.StatusCode is HttpStatusCode.OK or HttpStatusCode.Created)
+        if (response.StatusCode == HttpStatusCode.OK ||
+            (response.StatusCode == HttpStatusCode.Created && response.RequestMessage?.Method == HttpMethod.Post))
             return;
 
         // Only the environment writer understands staged changes. An unexpected

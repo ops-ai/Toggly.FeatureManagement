@@ -9,11 +9,11 @@
 
 ### Changed
 - `feature update-environment`, `update-feature-environment` and `migrate unleash --apply` print the change ID and exit with code 3 when approval is pending. Stop deployment on any nonzero exit. Imports stop at the first pending write and preserve earlier changes.
-- With `--json`, a completed import returns counts. Applied environment updates still return filter arrays, or an applied status when the server returns an empty body.
+- With `--json`, completed imports include compatibility counts and warnings. Pending imports send the compatibility report to stderr and keep the pending result on stdout. Applied environment updates still return filter arrays, or an applied status when the server returns an empty body.
 - The default management URL now includes `/api/v2`. Explicit base URLs remain unchanged.
 
 ### Fixed
-- Unexpected success codes and malformed environment replies stop the command. Failed environment writes no longer print raw server or transport errors.
+- Management redirects, unexpected success codes and malformed environment replies stop the command. Failed environment writes no longer print raw server or transport errors.
 
 ## 0.5.0
 

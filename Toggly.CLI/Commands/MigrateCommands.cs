@@ -3,6 +3,7 @@ using System.CommandLine;
 using System.CommandLine.Invocation;
 using System.Security.Cryptography;
 using System.Text.Json;
+using Toggly.CLI.Filters;
 using Toggly.CLI.Models;
 using Toggly.CLI.Output;
 using Toggly.CLI.Services;
@@ -23,7 +24,13 @@ public static class MigrateCommands
         Option<string?> EnvOption,
         Option<string?> IdempotencyKey);
 
-    public sealed record UnleashApplySummary(int Created, int Updated)
+    public sealed record MappingWarning(int Row, string Mapping, string Message);
+
+    public sealed record MappingSummary(int MappedCount, int PartialCount, int SkippedCount, MappingWarning[] Warnings);
+
+    public sealed record PendingImportReport(int PendingRow, MappingSummary Compatibility);
+
+    public sealed record UnleashApplySummary(int Created, int Updated, MappingSummary Compatibility)
     {
         public string Status => "applied";
     }
@@ -215,6 +222,14 @@ public static class MigrateCommands
                 if (result.ChangeId != null)
                 {
                     await EnvironmentWriteCommand.ReportAsync(context, cli, result);
+                    if (cli.Output.IsJson(context))
+                    {
+                        // Preserve the two-field pending response on stdout. These
+                        // plan warnings also cover rows that have not run yet.
+                        var report = new PendingImportReport(index + 1, DescribeMappings(apply.Plan));
+                        await cli.Output.WriteErrorAsync(JsonSerializer.Serialize(
+                            report, TogglyJsonSerializerContext.Default.PendingImportReport));
+                    }
                     return;
                 }
                 updated++;
@@ -239,7 +254,7 @@ public static class MigrateCommands
 
         await cli.Output.WriteAsync(
             context,
-            new UnleashApplySummary(created, updated),
+            new UnleashApplySummary(created, updated, DescribeMappings(apply.Plan)),
             TogglyJsonSerializerContext.Default.UnleashApplySummary,
             summary => [
                 $"Applied Unleash import into app '{apply.ApplicationId}' environment '{apply.Environment}'",
@@ -247,6 +262,37 @@ public static class MigrateCommands
                 apply.ReportText,
                 .. apply.SkippedImportWarnings
             ]);
+    }
+
+    private static MappingSummary DescribeMappings(UnleashImportPlan plan)
+    {
+        // Human notes can contain imported values and strategy names. Build
+        // script warnings from mapping outcomes and known filter types only.
+        var warnings = new List<MappingWarning>();
+        for (var i = 0; i < plan.Items.Count; i++)
+        {
+            var item = plan.Items[i];
+            if (item.Status == UnleashMappingStatus.Skipped)
+                warnings.Add(new(i + 1, "skipped", "Maps to off. Review the environment and configure missing strategies manually."));
+            else if (item.Status == UnleashMappingStatus.Partial)
+            {
+                var prefix = item.HasConstraints ? "Targeting constraints were omitted. " : string.Empty;
+                warnings.Add(new(i + 1, "partial", prefix + DescribePartialMapping(item)));
+            }
+        }
+        return new MappingSummary(plan.Report.MappedCount, plan.Report.PartialCount,
+            plan.Report.SkippedCount, warnings.ToArray());
+    }
+
+    private static string DescribePartialMapping(UnleashImportPlanItem item)
+    {
+        if (item.Filters.Count == 0)
+            return "Maps to off. Review omitted targeting and variants before enabling.";
+        if (item.Filters.Any(filter => filter.Name == StandardFilterCatalog.AlwaysOn))
+            return "Includes AlwaysOn. Review the audience and restore any missing constraints or variants.";
+        if (item.Filters.Any(filter => filter.Name == StandardFilterCatalog.Percentage))
+            return "Rollout buckets can differ. Freeze the rollout and verify targeting, constraints and variants.";
+        return "Targeting may differ. Review missing strategies, constraints and variants before continuing.";
     }
 
     // Use the absolute row, including creates, so retries do not shift later keys
@@ -317,7 +363,8 @@ public static class MigrateCommands
             enabled && filters.Count > 0,
             filters,
             status,
-            note);
+            note,
+            HasConstraints: feature.Strategies?.Any(s => !s.Disabled && s.Constraints is { Count: > 0 }) == true);
     }
 
     private static UnleashImportPlanItem CreateUnmatchedEnvironmentItem(
@@ -359,5 +406,6 @@ public static class MigrateCommands
         bool Enabled,
         List<FeatureFilter> Filters,
         UnleashMappingStatus Status,
-        string Note);
+        string Note,
+        bool HasConstraints = false);
 }

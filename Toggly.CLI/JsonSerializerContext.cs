@@ -19,6 +19,7 @@ namespace Toggly.CLI;
 [JsonSerializable(typeof(FeatureDefinitionCreateModel))]
 [JsonSerializable(typeof(Services.EnvironmentWriteResult))]
 [JsonSerializable(typeof(Commands.MigrateCommands.UnleashApplySummary))]
+[JsonSerializable(typeof(Commands.MigrateCommands.PendingImportReport))]
 [JsonSerializable(typeof(FeatureFilter))]
 [JsonSerializable(typeof(FeatureChangeRequest))]
 [JsonSerializable(typeof(List<FeatureFilter>), TypeInfoPropertyName = "ListFeatureFilter")]

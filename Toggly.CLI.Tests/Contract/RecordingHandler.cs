@@ -24,7 +24,9 @@ internal sealed class RecordingHandler(Func<HttpRequestMessage, HttpResponseMess
                 snapshot.Content.Headers.TryAddWithoutValidation(header.Key, header.Value);
         }
         Requests.Add(snapshot);
-        return responseFactory(request);
+        var response = responseFactory(request);
+        response.RequestMessage ??= request;
+        return response;
     }
 }
 
