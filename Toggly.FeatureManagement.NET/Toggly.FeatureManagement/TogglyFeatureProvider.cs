@@ -52,6 +52,8 @@ namespace Toggly.FeatureManagement
 
         private readonly ConcurrentDictionary<string, FeatureDefinition> _definitions = new ConcurrentDictionary<string, FeatureDefinition>();
 
+        internal volatile SegmentExperiment[] SegmentExperiments = Array.Empty<SegmentExperiment>();
+
         private readonly ConcurrentDictionary<string, FeatureDefinitionModel> _featureModels = new ConcurrentDictionary<string, FeatureDefinitionModel>();
 
         private readonly ILogger _logger;
@@ -984,7 +986,9 @@ namespace Toggly.FeatureManagement
                 _featureStateService.UpdateFeatureState(featureDefinition.FeatureKey, newDefinition.EnabledFor.Any(s => s.Name == "AlwaysOn"));
             }
 
+            SegmentExperiments = newDefinitions.Select(SegmentExperiment.Read).OfType<SegmentExperiment>().ToArray();
             var activeExperiments = newDefinitions
+                .Where(t => SegmentExperiment.Read(t) == null)
                 .Where(t => t.Metrics != null)
                 .SelectMany(t => t.Metrics!)
                 .Distinct()
@@ -994,7 +998,7 @@ namespace Toggly.FeatureManagement
             foreach (var activeExperiment in activeExperiments)
             {
                 var featureKeys = newDefinitions
-                    .Where(t => t.Metrics != null && t.Metrics.Contains(activeExperiment))
+                    .Where(t => t.Metrics != null && t.Metrics.Contains(activeExperiment) && SegmentExperiment.Read(t) == null)
                     .Select(t => t.FeatureKey)
                     .ToList();
                 newExperiments[activeExperiment] = new ConcurrentHashSet<string>(featureKeys);

@@ -16,6 +16,13 @@
   best-effort basis. Soft-nulls (never throws) when disabled, no variant is
   assigned, or the value does not match the requested type [OPS-2104].
 
+## All .NET SDK packages 3.16.0 - 2026-12-30
+
+### Added
+- Attribute segment experiment checks, counters, observations, and measurements only
+  to eligible users with a matching targeting context. Membership refreshes replace
+  the attribution set. Ordinary feature targeting and global metrics are unchanged.
+
 ## All .NET SDK packages 3.15.0 - 2026-11-16
 
 ### Added

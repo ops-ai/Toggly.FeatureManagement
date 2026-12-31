@@ -17,7 +17,7 @@ using Xunit;
 namespace Toggly.FeatureManagement.Tests;
 
 [Collection(TogglyFeatureProviderCollection.Name)]
-public class TogglyFeatureProviderTests : IDisposable
+public partial class TogglyFeatureProviderTests : IDisposable
 {
     private readonly Mock<ILoggerFactory> _loggerFactoryMock;
     private readonly Mock<IHttpClientFactory> _httpClientFactoryMock;

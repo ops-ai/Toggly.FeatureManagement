@@ -9,6 +9,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Microsoft.FeatureManagement;
+using Microsoft.FeatureManagement.FeatureFilters;
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
@@ -58,6 +59,7 @@ namespace Toggly.FeatureManagement
         private readonly IFeatureExperimentProvider _featureExperimentProvider;
 
         private readonly IFeatureManager _featureManager;
+        private readonly ITargetingContextAccessor? _targeting;
 
         private readonly IMetricsRegistryService _metricsRegistryService;
 
@@ -94,6 +96,7 @@ namespace Toggly.FeatureManagement
             _baseUrl = togglySettings.Value.ResolveMetricsBaseUrl();
             _featureExperimentProvider = (IFeatureExperimentProvider)featureDefinitionProvider;
             _featureManager = featureManager;
+            _targeting = serviceProvider.GetService<ITargetingContextAccessor>();
             _metricsRegistryService = serviceProvider.GetRequiredService<IMetricsRegistryService>();
             appInstanceName = togglySettings.Value.InstanceName ?? Environment.MachineName;
             _metricsClient = metricsClient;
@@ -541,11 +544,28 @@ namespace Toggly.FeatureManagement
         }
 
         /// <inheritdoc/>
+        private async Task<List<(string Feature, bool Treatment)>> SegmentMeasurementsAsync(string key, object? context)
+        {
+            var matches = new List<(string Feature, bool Treatment)>();
+            if (!(_featureExperimentProvider is TogglyFeatureProvider provider)) return matches;
+            var experiments = provider.SegmentExperiments;
+            if (experiments.Length == 0) return matches;
+            var identity = await SegmentExperiment.IdentityAsync(_targeting, context).ConfigureAwait(false);
+            if (identity == null) return matches;
+            foreach (var experiment in experiments)
+                if (experiment.Includes(identity, key))
+                    matches.Add((experiment.FeatureKey, experiment.Treatment(identity)));
+            return matches;
+        }
+
+        /// <inheritdoc/>
         public async Task MeasureAsync(string metricKey, double value)
         {
             TryLog(LogLevel.Trace, "Record feature usage: {metricKey}", metricKey);
             IncrementMeasurement(metricKey, null, value, true);
 
+            foreach (var match in await SegmentMeasurementsAsync(metricKey, null).ConfigureAwait(false))
+                IncrementMeasurement(metricKey, match.Feature, value, match.Treatment);
             var features = _featureExperimentProvider.GetFeaturesForMetric(metricKey);
             if (features != null)
                 foreach (var feature in features)
@@ -558,6 +578,8 @@ namespace Toggly.FeatureManagement
             TryLog(LogLevel.Trace, "Record feature usage: {metricKey}", metricKey);
             IncrementMeasurement(metricKey, null, value, true);
 
+            foreach (var match in await SegmentMeasurementsAsync(metricKey, context).ConfigureAwait(false))
+                IncrementMeasurement(metricKey, match.Feature, value, match.Treatment);
             var features = _featureExperimentProvider.GetFeaturesForMetric(metricKey);
             if (features != null)
                 foreach (var feature in features)
@@ -647,6 +669,8 @@ namespace Toggly.FeatureManagement
                 (date, metricKey, null, EnabledVariant, value)
             };
 
+            foreach (var match in await SegmentMeasurementsAsync(metricKey, null).ConfigureAwait(false))
+                batch.Add((date, metricKey, match.Feature, match.Treatment ? EnabledVariant : DisabledVariant, value));
             var features = _featureExperimentProvider.GetFeaturesForMetric(metricKey);
             if (features != null)
                 foreach (var feature in features)
@@ -672,6 +696,8 @@ namespace Toggly.FeatureManagement
                 (date, metricKey, null, EnabledVariant, value)
             };
 
+            foreach (var match in await SegmentMeasurementsAsync(metricKey, context).ConfigureAwait(false))
+                batch.Add((date, metricKey, match.Feature, match.Treatment ? EnabledVariant : DisabledVariant, value));
             var features = _featureExperimentProvider.GetFeaturesForMetric(metricKey);
             if (features != null)
                 foreach (var feature in features)
@@ -714,6 +740,8 @@ namespace Toggly.FeatureManagement
             TryLog(LogLevel.Trace, "Record feature usage: {metricKey}", metricKey);
             IncrementMetricCounter(metricKey, null, value, true);
 
+            foreach (var match in await SegmentMeasurementsAsync(metricKey, null).ConfigureAwait(false))
+                IncrementMetricCounter(metricKey, match.Feature, value, match.Treatment);
             var features = _featureExperimentProvider.GetFeaturesForMetric(metricKey);
             if (features != null)
                 foreach (var feature in features)
@@ -726,6 +754,8 @@ namespace Toggly.FeatureManagement
             TryLog(LogLevel.Trace, "Record feature usage: {metricKey}", metricKey);
             IncrementMetricCounter(metricKey, null, value, true);
 
+            foreach (var match in await SegmentMeasurementsAsync(metricKey, context).ConfigureAwait(false))
+                IncrementMetricCounter(metricKey, match.Feature, value, match.Treatment);
             var features = _featureExperimentProvider.GetFeaturesForMetric(metricKey);
             if (features != null)
                 foreach (var feature in features)

@@ -1,5 +1,6 @@
 ﻿using Microsoft.Extensions.DependencyInjection;
 using Microsoft.FeatureManagement;
+using Microsoft.FeatureManagement.FeatureFilters;
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
@@ -15,6 +16,7 @@ namespace Toggly.FeatureManagement
     public class TogglyFeatureManager : IFeatureManager
     {
         private readonly IFeatureManager _featureManager;
+        private readonly ITargetingContextAccessor? _targeting;
 
         private readonly IFeatureUsageStatsProvider _featureUsageStatsProvider;
 
@@ -40,6 +42,7 @@ namespace Toggly.FeatureManagement
         public TogglyFeatureManager(IFeatureManager featureManager, IFeatureUsageStatsProvider featureUsageStatsProvider, ISecureFeatureProvider secureFeatureProvider, IServiceProvider serviceProvider)
         {
             _featureManager = featureManager;
+            _targeting = serviceProvider.GetService<ITargetingContextAccessor>();
             _featureUsageStatsProvider = featureUsageStatsProvider;
             _secureFeatureProvider = secureFeatureProvider;
             _definitions = serviceProvider.GetService<IFeatureDefinitionModelProvider>();
@@ -67,7 +70,8 @@ namespace Toggly.FeatureManagement
             allowed = await ApplySecurityAsync(feature, allowed).ConfigureAwait(false);
 
             //Notify usage stats service that it was checked
-            await _featureUsageStatsProvider.RecordCheckAsync(feature, allowed).ConfigureAwait(false);
+            if (await CountExposureAsync(feature, null).ConfigureAwait(false))
+                await _featureUsageStatsProvider.RecordCheckAsync(feature, allowed).ConfigureAwait(false);
 
             return allowed;
         }
@@ -86,9 +90,17 @@ namespace Toggly.FeatureManagement
             allowed = await ApplySecurityAsync(feature, allowed).ConfigureAwait(false);
 
             //Notify usage stats service that it was checked
-            await _featureUsageStatsProvider.RecordUsageAsync(feature, context, allowed).ConfigureAwait(false);
+            if (await CountExposureAsync(feature, context).ConfigureAwait(false))
+                await _featureUsageStatsProvider.RecordUsageAsync(feature, context, allowed).ConfigureAwait(false);
 
             return allowed;
+        }
+
+        private async Task<bool> CountExposureAsync(string feature, object? context)
+        {
+            if (!TryGetDefinition(feature, out var definition) || definition == null) return true;
+            var experiment = SegmentExperiment.Read(definition);
+            return experiment == null || experiment.Includes(await SegmentExperiment.IdentityAsync(_targeting, context).ConfigureAwait(false));
         }
 
         private async Task<bool> EvaluateUserOnlyAsync(string feature)
