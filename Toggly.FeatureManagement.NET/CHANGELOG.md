@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## All .NET SDK packages 3.16.0 - 2026-12-31
+
 ### Added
 - `FeatureDefinitionModel.ValueType` (wire `valueType`): declares a feature's
   variant configuration value type (`Boolean`/`String`/`Number`/`Json`/`DateTime`).
@@ -15,6 +17,19 @@
   the value is reconstructed from the variant's bound configuration on a
   best-effort basis. Soft-nulls (never throws) when disabled, no variant is
   assigned, or the value does not match the requested type [OPS-2104].
+- Definitions-API contract coverage for the typed getters: real
+  `IVariantFeatureManager` evaluation after loading definitions through a
+  mocked Toggly `definitions/{app}/{env}` HTTP response (string, number,
+  JSON, DateTime, and missing-flag soft-null).
+
+### Changed
+- Widen published library dependency floors to the lowest supported-line
+  versions that still provide required APIs and clear known CVEs (for
+  example Hangfire.Core 1.8.0, Grpc.Net.* 2.60.0, Websocket.Client 5.0.0,
+  MongoDB.Driver 3.9.0, RavenDB.Client 7.2.2, Dapper 2.1.1). Raise
+  System.Text.Json and AspNetCore.Mvc.* where HIGH DoS advisories require it.
+  Test projects continue to pin latest compatible versions for
+  forward-compat CI. Do not raise consumer floors further in this release.
 
 ## All .NET SDK packages 3.15.0 - 2026-11-16
 

@@ -2,12 +2,14 @@
 
 ## Unreleased
 
-### Changed
-- Multi-target `net8.0`, `net9.0`, `net10.0`, and `net11.0` with matching `Microsoft.AspNetCore.Components.*` package versions per TFM (`net11.0` uses RC packages ).
-- Bump test and Components servicing dependencies; keep FluentAssertions on 6.12.x.
+## 3.16.0 — 2026-12-31
 
 ### Added
 - bUnit contract tests that evaluate Feature gates against a mocked Toggly definitions HTTP envelope.
+
+### Changed
+- Multi-target `net8.0`, `net9.0`, `net10.0`, and `net11.0` with matching `Microsoft.AspNetCore.Components.*` package versions per TFM.
+- Keep published Components package floors low for consumers; pin current patches only in the Blazor test project for forward-compat CI. Keep FluentAssertions on 6.12.x.
 
 ## 3.10.0 — 2026-09-19
 
