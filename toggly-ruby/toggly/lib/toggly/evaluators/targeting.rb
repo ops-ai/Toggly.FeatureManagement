@@ -61,7 +61,8 @@ module Toggly
         matches = ->(user) { (ignore_case ? user.to_s.downcase : user.to_s) == identity }
         excluded = rule_value(rule, "excludedUsers") || rule_value(rule, "excluded_users")
         return false if Array(excluded).any?(&matches)
-        return true if matches_user?(rule, &matches)
+
+        true if matches_user?(rule, &matches)
       end
 
       def matches_user?(rule, &matches)
