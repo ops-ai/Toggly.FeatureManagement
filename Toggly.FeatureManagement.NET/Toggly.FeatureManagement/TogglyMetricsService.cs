@@ -556,10 +556,10 @@ namespace Toggly.FeatureManagement
             var legacy = _featureExperimentProvider.GetFeaturesForMetric(key);
             if (generation != null && generation.Values.Any(e => e.Tracks(key)))
             {
-                var identity = await SegmentExperiment.IdentityAsync(_targeting, context).ConfigureAwait(false);
+                var identity = await SegmentExperiment.IdentityAsync(_targeting).ConfigureAwait(false);
                 if (identity != null)
                     foreach (var experiment in generation.Values)
-                        if (experiment.Includes(identity, key))
+                        if (experiment.Includes(identity, key, context))
                             matches.Add((experiment.FeatureKey, experiment.Treatment(identity)));
             }
             if (legacy != null)

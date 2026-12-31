@@ -73,8 +73,7 @@ namespace Toggly.FeatureManagement
             allowed = await ApplySecurityAsync(feature, allowed).ConfigureAwait(false);
 
             //Notify usage stats service that it was checked
-            if ((exposure == null || await exposure.MatchesAsync(allowed, _targeting, null).ConfigureAwait(false))
-                && ReferenceEquals(provider?.SegmentExperiments, generation))
+            if (await ShouldRecordAsync(feature, allowed, null, exposure, generation).ConfigureAwait(false))
                 await _featureUsageStatsProvider.RecordCheckAsync(feature, allowed).ConfigureAwait(false);
 
             return allowed;
@@ -97,11 +96,21 @@ namespace Toggly.FeatureManagement
             allowed = await ApplySecurityAsync(feature, allowed).ConfigureAwait(false);
 
             //Notify usage stats service that it was checked
-            if ((exposure == null || await exposure.MatchesAsync(allowed, _targeting, context).ConfigureAwait(false))
-                && ReferenceEquals(provider?.SegmentExperiments, generation))
+            if (await ShouldRecordAsync(feature, allowed, context, exposure, generation).ConfigureAwait(false))
                 await _featureUsageStatsProvider.RecordUsageAsync(feature, context, allowed).ConfigureAwait(false);
 
             return allowed;
+        }
+
+        private async Task<bool> ShouldRecordAsync(string feature, bool allowed, object? context,
+            SegmentExperiment.Exposure? exposure, IReadOnlyDictionary<string, SegmentExperiment>? generation)
+        {
+            var provider = _definitions as TogglyFeatureProvider;
+            // Ordinary checks survive unrelated refreshes. Never attribute an ordinary check
+            // to a newly started segment experiment, or a segment check to a later generation.
+            if (exposure == null) return provider?.SegmentExperiments.ContainsKey(feature) != true;
+            return await exposure.MatchesAsync(allowed, _targeting, context).ConfigureAwait(false)
+                && ReferenceEquals(provider?.SegmentExperiments, generation);
         }
 
         private SegmentExperiment.Exposure? BeginExposure(IReadOnlyDictionary<string, SegmentExperiment>? generation,
