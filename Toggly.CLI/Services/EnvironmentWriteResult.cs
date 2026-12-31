@@ -74,4 +74,4 @@ public sealed class EnvironmentWriteResult
         new("Invalid environment write response. Check the change queue before proceeding.");
 }
 
-internal sealed class EnvironmentWriteException(string message) : Exception(message);
+public sealed class EnvironmentWriteException(string message) : Exception(message);

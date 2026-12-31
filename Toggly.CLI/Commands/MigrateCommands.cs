@@ -32,7 +32,7 @@ public static class MigrateCommands
 
     public sealed record UnleashApplySummary(int Created, int Updated, MappingSummary Compatibility)
     {
-        public string Status => "applied";
+        public string Status { get; } = "applied";
     }
 
     private sealed record UnleashApplyContext(
