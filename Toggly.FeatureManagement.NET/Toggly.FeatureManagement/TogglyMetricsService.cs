@@ -558,9 +558,9 @@ namespace Toggly.FeatureManagement
             {
                 var identity = await SegmentExperiment.IdentityAsync(_targeting).ConfigureAwait(false);
                 if (identity != null)
-                    foreach (var experiment in generation.Values)
-                        if (experiment.Includes(identity, key, context))
-                            matches.Add((experiment.FeatureKey, experiment.Treatment(identity)));
+                    matches.AddRange(generation.Values
+                        .Where(experiment => experiment.Includes(identity, key, context))
+                        .Select(experiment => (experiment.FeatureKey, experiment.Treatment(identity))));
             }
             if (legacy != null)
                 foreach (var feature in legacy)

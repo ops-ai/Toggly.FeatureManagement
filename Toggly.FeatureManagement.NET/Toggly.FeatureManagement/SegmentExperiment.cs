@@ -102,7 +102,8 @@ namespace Toggly.FeatureManagement
                 var identity = _evaluatedUser;
                 if (identity == null || !_experiment.Includes(identity, context: context) || _experiment.Treatment(identity) != allowed)
                     return false;
-                return _experiment._users.Comparer.Equals(identity, await IdentityAsync(accessor).ConfigureAwait(false));
+                var currentIdentity = await IdentityAsync(accessor).ConfigureAwait(false);
+                return currentIdentity != null && _experiment._users.Comparer.Equals(identity, currentIdentity);
             }
 
             public void Dispose() => Current.Value = _previous;

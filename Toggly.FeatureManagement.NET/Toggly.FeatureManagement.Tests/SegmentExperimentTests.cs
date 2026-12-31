@@ -21,6 +21,15 @@ public sealed class SegmentExperimentTests
     }
 
     [Fact]
+    public async Task ExposureIsNotAttributedIfCurrentIdentityBecomesUnavailable()
+    {
+        var model = Model();
+        using var exposure = new SegmentExperiment.Exposure(SegmentExperiment.Read(model)!);
+        SegmentExperiment.Exposure.Capture(model.FeatureKey, model.Filters[0].Parameters!["Experiment.Id"], "Alice");
+        Assert.False(await exposure.MatchesAsync(true, accessor: null, context: null));
+    }
+
+    [Fact]
     public void RemovingMembersChangesAttributionWithoutMutatingOldDefinitions()
     {
         var original = SegmentExperiment.Read(Model());
