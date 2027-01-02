@@ -60,6 +60,24 @@ For a missed distribution, manually dispatch **CLI Distribute** with the exact
 published tag (for example, `cli-v0.5.0`). Leaving it blank selects the latest
 published CLI release. Manual dispatch runs every channel by default.
 
+### winget fork sync failures
+
+`wingetcreate submit` opens the PR from the **WINGET_TOKEN owner's** fork of
+`microsoft/winget-pkgs` (today: `scattered-code/winget-pkgs`). When that fork
+lags far behind upstream, wingetcreate's built-in sync can fail with
+"The forked repository could not be synced with the upstream commits."
+
+The winget job force-syncs that fork (`gh repo sync … --force`) before submit
+and skips when the version already exists upstream or an open PR already
+covers it. If the sync step itself fails:
+
+1. Open the token owner's `winget-pkgs` fork → **Sync fork** (discard local
+   commits if offered), or delete the fork so the next submit recreates it.
+2. Confirm `WINGET_TOKEN` is a **classic** PAT with `public_repo` (fine-grained
+   tokens are not supported by wingetcreate).
+3. Manually dispatch **CLI Distribute** with the exact `cli-v*` tag. Do not
+   re-run an old release workflow that still lacks the prepare step.
+
 If a Chocolatey moderator requests a corrected package, confirm the version
 is still unapproved. Select the ref with the corrected template, enter the
 exact published tag and enable `chocolatey_only`. This skips Homebrew, Scoop,

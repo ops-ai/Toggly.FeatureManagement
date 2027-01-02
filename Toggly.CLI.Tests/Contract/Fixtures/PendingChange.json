@@ -1,0 +1,14 @@
+{
+  "request": {
+    "method": "PUT",
+    "path": "/api/v2/applications/shop/environments/Production/features/checkout",
+    "headers": { "Idempotency-Key": "39ae880e-eb2b-4b5c-a612-de4d98a95add" },
+    "body": [{ "name": "AlwaysOn" }]
+  },
+  "applied": { "status": 200, "body": [{ "name": "AlwaysOn" }] },
+  "pending": { "status": 202, "body": { "changeId": "1e30f976-fa20-4eed-b0d7-9356e1a41151", "status": "pending" } },
+  "retried": { "status": 202, "body": { "changeId": "1e30f976-fa20-4eed-b0d7-9356e1a41151", "status": "pending" } },
+  "denied": { "status": 403, "body": null },
+  "conflict": { "status": 409, "body": null },
+  "malformed": { "status": 202, "body": { "status": "pending" } }
+}

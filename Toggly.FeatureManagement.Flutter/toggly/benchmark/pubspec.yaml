@@ -11,8 +11,8 @@ dependencies:
     
   feature_flags_toggly:
     path: ../
-    version: 2.0.0
-  benchmark_harness: ^2.4.0
+    version: 2.1.0
+  benchmark_harness: ^2.4.1
 
 dev_dependencies:
   flutter_lints: '>=3.0.0 <7.0.0'

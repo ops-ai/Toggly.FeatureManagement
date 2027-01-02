@@ -143,6 +143,97 @@ test('WinGet uses matching 1.28.0 schemas and keeps the token off the command li
   }
   const winget = job(distribution, 'winget');
   assert.ok(winget.includes('WINGET_CREATE_GITHUB_TOKEN: ${{ secrets.WINGET_TOKEN }}'));
+  assert.ok(winget.includes('GH_TOKEN: ${{ secrets.WINGET_TOKEN }}'));
+  assert.ok(winget.includes('Toggly.CLI/packaging/scripts/winget-prepare-submit.sh'));
+  assert.match(winget, /if: steps\.secrets\.outputs\.present == 'true' && steps\.prepare\.outputs\.skip_submit != 'true'/);
   assert.match(winget, /wingetcreate\.exe submit \$manifestDir$/m);
+  assert.match(winget, /aka\.ms\/wingetcreate\/latest/);
   assert.doesNotMatch(winget, /--token/);
+});
+
+test('winget-prepare-submit skips when published or open, and force-syncs the fork', () => {
+  const script = read('../../Toggly.CLI/packaging/scripts/winget-prepare-submit.sh');
+  assert.match(script, /gh repo sync "\$FORK" --source "\$UPSTREAM" --force/);
+  assert.match(script, /gh search prs/);
+  assert.match(script, /skip_submit true/);
+
+  const scriptPath = new URL('../../Toggly.CLI/packaging/scripts/winget-prepare-submit.sh', import.meta.url).pathname;
+  const stubDir = mkdtempSync(join(tmpdir(), 'winget-gh-'));
+  const stubGh = join(stubDir, 'gh');
+  const stubOut = join(stubDir, 'output');
+
+  function runPrepare(ghBody) {
+    writeFileSync(stubGh, `#!/usr/bin/env bash\nset -euo pipefail\n${ghBody}\n`, { mode: 0o755 });
+    writeFileSync(stubOut, '');
+    return spawnSync('bash', [scriptPath, '0.6.0'], {
+      encoding: 'utf8',
+      env: {
+        PATH: `${stubDir}:${process.env.PATH}`,
+        GH_TOKEN: 'test-token',
+        GITHUB_OUTPUT: stubOut,
+      },
+    });
+  }
+
+  try {
+    const published = runPrepare(`
+case "$*" in
+  "api repos/microsoft/winget-pkgs/contents/manifests/o/Opsai/TogglyCLI/0.6.0 --silent") exit 0 ;;
+  *) echo "unexpected gh \$*" >&2; exit 99 ;;
+esac`);
+    assert.equal(published.status, 0, published.stderr);
+    assert.match(published.stdout, /skipping submit/);
+    assert.match(readFileSync(stubOut, 'utf8'), /^skip_submit=true$/m);
+
+    const openPr = runPrepare(`
+case "\$*" in
+  "api repos/microsoft/winget-pkgs/contents/manifests/o/Opsai/TogglyCLI/0.6.0 --silent") exit 1 ;;
+  "search prs --repo microsoft/winget-pkgs --state open --limit 10 Opsai.TogglyCLI 0.6.0 --json number --jq length") echo 1 ;;
+  *) echo "unexpected gh \$*" >&2; exit 99 ;;
+esac`);
+    assert.equal(openPr.status, 0, openPr.stderr + openPr.stdout);
+    assert.match(openPr.stdout, /open winget-pkgs PR/);
+    assert.match(readFileSync(stubOut, 'utf8'), /^skip_submit=true$/m);
+
+    const synced = runPrepare(`
+case "\$*" in
+  "api repos/microsoft/winget-pkgs/contents/manifests/o/Opsai/TogglyCLI/0.6.0 --silent") exit 1 ;;
+  "search prs --repo microsoft/winget-pkgs --state open --limit 10 Opsai.TogglyCLI 0.6.0 --json number --jq length") echo 0 ;;
+  "api user --jq .login") echo scattered-code ;;
+  "repo view scattered-code/winget-pkgs") exit 0 ;;
+  "repo sync scattered-code/winget-pkgs --source microsoft/winget-pkgs --force") exit 0 ;;
+  *) echo "unexpected gh \$*" >&2; exit 99 ;;
+esac`);
+    assert.equal(synced.status, 0, synced.stderr + synced.stdout);
+    assert.match(synced.stdout, /fork synced; ready to submit/);
+    assert.match(readFileSync(stubOut, 'utf8'), /^skip_submit=false$/m);
+
+    const failedSync = runPrepare(`
+case "\$*" in
+  "api repos/microsoft/winget-pkgs/contents/manifests/o/Opsai/TogglyCLI/0.6.0 --silent") exit 1 ;;
+  "search prs --repo microsoft/winget-pkgs --state open --limit 10 Opsai.TogglyCLI 0.6.0 --json number --jq length") echo 0 ;;
+  "api user --jq .login") echo scattered-code ;;
+  "repo view scattered-code/winget-pkgs") exit 0 ;;
+  "repo sync scattered-code/winget-pkgs --source microsoft/winget-pkgs --force") exit 1 ;;
+  *) echo "unexpected gh \$*" >&2; exit 99 ;;
+esac`);
+    assert.equal(failedSync.status, 1);
+    assert.match(failedSync.stderr, /Failed to sync scattered-code\/winget-pkgs/);
+    assert.match(failedSync.stderr, /classic PAT with public_repo/);
+    assert.equal(readFileSync(stubOut, 'utf8'), '');
+
+    const noFork = runPrepare(`
+case "\$*" in
+  "api repos/microsoft/winget-pkgs/contents/manifests/o/Opsai/TogglyCLI/0.6.0 --silent") exit 1 ;;
+  "search prs --repo microsoft/winget-pkgs --state open --limit 10 Opsai.TogglyCLI 0.6.0 --json number --jq length") echo 0 ;;
+  "api user --jq .login") echo scattered-code ;;
+  "repo view scattered-code/winget-pkgs") exit 1 ;;
+  *) echo "unexpected gh \$*" >&2; exit 99 ;;
+esac`);
+    assert.equal(noFork.status, 0, noFork.stderr + noFork.stdout);
+    assert.match(noFork.stdout, /no fork .* yet/);
+    assert.match(readFileSync(stubOut, 'utf8'), /^skip_submit=false$/m);
+  } finally {
+    rmSync(stubDir, { recursive: true });
+  }
 });
