@@ -8,6 +8,8 @@ on:
       - 'Toggly.FeatureManagement.Flutter/**'
       - '.github/workflows/analysis-flutter.yml'
       - '.github/workflows/analysis-flutter.test.mjs'
+      - '.github/dependabot.yml'
+      - '.github/dependabot.test.mjs'
   pull_request:
     branches:
       - develop
@@ -16,6 +18,8 @@ on:
       - 'Toggly.FeatureManagement.Flutter/**'
       - '.github/workflows/analysis-flutter.yml'
       - '.github/workflows/analysis-flutter.test.mjs'
+      - '.github/dependabot.yml'
+      - '.github/dependabot.test.mjs'
   workflow_dispatch:
     inputs:
       bootstrap_server_main:
@@ -59,7 +63,7 @@ jobs:
 
       - name: Test workflow gate behavior
         working-directory: .
-        run: node --test .github/workflows/analysis-flutter.test.mjs
+        run: node --test .github/workflows/analysis-flutter.test.mjs .github/dependabot.test.mjs
 
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
