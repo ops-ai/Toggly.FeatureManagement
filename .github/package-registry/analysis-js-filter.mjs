@@ -99,7 +99,7 @@ export const FULL_TEST_MATRIX = [
   {
     sdk: 'Svelte',
     path: 'Toggly.FeatureManagement.Svelte/svelte-feature-flags-toggly',
-    'test-cmd': 'npx vitest run --coverage && npm run test:host',
+    'test-cmd': 'npx vitest run --coverage && npm run test:packed && npm run test:host',
     // Same Node 26 + jsdom localStorage gap as Vue; hosts cover 22/24/26.
     'node-version': '24.x',
     'has-lint': false,

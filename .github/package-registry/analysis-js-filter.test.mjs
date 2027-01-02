@@ -125,7 +125,7 @@ test('Svelte unit matrix pins Node 24.x (hosts cover 22/24/26)', () => {
   assert.deepEqual(r.testMatrix, [{
     sdk: 'Svelte',
     path: 'Toggly.FeatureManagement.Svelte/svelte-feature-flags-toggly',
-    'test-cmd': 'npx vitest run --coverage && npm run test:host',
+    'test-cmd': 'npx vitest run --coverage && npm run test:packed && npm run test:host',
     'node-version': '24.x',
     'has-lint': false,
   }]);
