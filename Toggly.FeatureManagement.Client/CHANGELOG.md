@@ -2,15 +2,17 @@
 
 ## Unreleased
 
-### Changed
-- Multi-target `Toggly.FeatureManagement.Client` and `.Client.Desktop` to `net7.0;net8.0;net9.0;net10.0;net11.0` . Omit `net6.0` / `netstandard2.1` (BCL gaps: `CancelAsync`, `ObjectDisposedException.ThrowIf`, `Enumerable.Order`, inbox `System.Text.Json`).
-- CI runs Client tests on every stable TFM; `net11.0` is included in the required Client test matrix.
-- Bump Client test packages to current stable (`Microsoft.NET.Test.Sdk` 17.12.0, `xunit` 2.9.3, `coverlet.collector` 6.0.4); stay away from FluentAssertions 7+/8+.
+## 3.16.0 — 2026-12-31
 
 ### Added
 - Typed flag getters (`GetStringValue`, `GetNumberValue`, `GetJsonValue`, `GetDateTimeValue`) that soft-decode evaluated-signed value envelopes [OPS-2102] / [OPS-2104].
 - `EntityEvaluator` treats `{ enabled, valueType?, value? }` envelopes as booleans for `IsEnabled` without requiring entity context.
-- Mocked HTTP flag-evaluation contract tests for signed boolean and entity defs through `IsEnabled` / `Evaluate`.
+- Mocked HTTP flag-evaluation contract tests for signed boolean and entity defs through `IsEnabled` / `Evaluate`, plus typed-value envelopes (string, number, JSON, DateTime, missing-flag defaults).
+
+### Changed
+- Multi-target `Toggly.FeatureManagement.Client` and `.Client.Desktop` to `net7.0;net8.0;net9.0;net10.0;net11.0`. Omit `net6.0` / `netstandard2.1` (BCL gaps: `CancelAsync`, `ObjectDisposedException.ThrowIf`, `Enumerable.Order`, inbox `System.Text.Json`).
+- CI runs Client tests on every stable TFM; `net11.0` is included in the required Client test matrix.
+- Bump Client test packages to current stable (`Microsoft.NET.Test.Sdk` 17.12.0, `xunit` 2.9.3, `coverlet.collector` 6.0.4); stay away from FluentAssertions 7+/8+.
 
 ## 3.11.2 — 2026-09-28
 
