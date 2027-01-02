@@ -21,6 +21,8 @@
     "tar": "8.2.3",
     "css-select": "7.0.0",
     "shell-quote": "1.12.1",
-    "node-forge": "1.6.0"
+    "node-forge": "1.6.0",
+    "js-yaml": "4.3.3",
+    "ws": "8.23.4"
   }
 }

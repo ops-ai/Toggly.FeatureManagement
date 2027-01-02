@@ -181,6 +181,69 @@ public class DefinitionsApiContractTests : IDisposable
         }
     }
 
+    /// <summary>
+    /// Real flag evaluation of typed getters after loading definitions through a mocked
+    /// Toggly <c>definitions/{app}/{env}</c> response (OPS-2104).
+    /// </summary>
+    [Fact]
+    public async Task TypedValueDefinitions_LoadViaDefinitionsHttp_AndEvaluateTypedGetters()
+    {
+        var definitionsJson = new JsonArray
+        {
+            TypedValueFeature("banner_text", "String", "\"Welcome back\""),
+            TypedValueFeature("retry_budget", "Number", "3.5"),
+            TypedValueFeature("theme", "Json", "{\"mode\":\"dark\",\"fontSize\":14}"),
+            TypedValueFeature("launch_at", "DateTime", "\"2026-02-03T04:05:06Z\"")
+        }.ToJsonString();
+
+        using var harness = await CreateHarnessAsync(definitionsJson);
+        var manager = harness.Services.GetRequiredService<IVariantFeatureManager>();
+        var definitions = harness.Services.GetRequiredService<IFeatureDefinitionModelProvider>();
+
+        (await manager.GetStringValueAsync("banner_text", definitions)).Should().Be("Welcome back");
+        (await manager.GetNumberValueAsync("retry_budget", definitions)).Should().Be(3.5);
+
+        var theme = await manager.GetJsonValueAsync("theme", definitions);
+        theme.Should().NotBeNull();
+        theme!.Value.ValueKind.Should().Be(JsonValueKind.Object);
+        theme.Value.GetProperty("mode").GetString().Should().Be("dark");
+        theme.Value.GetProperty("fontSize").GetInt32().Should().Be(14);
+
+        (await manager.GetDateTimeValueAsync("launch_at", definitions))
+            .Should().Be(DateTimeOffset.Parse("2026-02-03T04:05:06Z"));
+
+        // Missing feature: no variant assigned → soft-null across every typed getter.
+        (await manager.GetStringValueAsync("missing_flag", definitions)).Should().BeNull();
+        (await manager.GetNumberValueAsync("missing_flag", definitions)).Should().BeNull();
+        (await manager.GetJsonValueAsync("missing_flag", definitions)).Should().BeNull();
+        (await manager.GetDateTimeValueAsync("missing_flag", definitions)).Should().BeNull();
+    }
+
+    private static JsonObject TypedValueFeature(string featureKey, string valueType, string configurationValueJson)
+    {
+        return new JsonObject
+        {
+            ["featureKey"] = featureKey,
+            ["valueType"] = valueType,
+            ["filters"] = new JsonArray
+            {
+                new JsonObject { ["name"] = "AlwaysOn" }
+            },
+            ["variants"] = new JsonArray
+            {
+                new JsonObject
+                {
+                    ["name"] = "value",
+                    ["configurationValue"] = JsonNode.Parse(configurationValueJson)
+                }
+            },
+            ["allocation"] = new JsonObject
+            {
+                ["defaultWhenEnabled"] = "value"
+            }
+        };
+    }
+
     private static async Task<(bool? Result, Exception? Error)> EvaluateFilterParityAsync(
         ContractHarness harness, JsonElement root)
     {

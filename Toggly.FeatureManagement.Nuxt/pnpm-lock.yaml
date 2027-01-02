@@ -39,9 +39,9 @@ overrides:
   svgo: 4.1.0
   shell-quote: 1.12.1
   js-cookie: 3.0.7
-  js-yaml: 4.3.2
+  js-yaml: 4.3.3
   node-forge: 1.6.0
-  ws: 8.23.0
+  ws: 8.23.4
   parse5: 8.1.1
   domutils: 4.1.0
   rollup@3: 3.30.0
@@ -56,8 +56,8 @@ importers:
         specifier: ^8.0.0
         version: 8.18.1
       ws:
-        specifier: 8.23.0
-        version: 8.23.0
+        specifier: 8.23.4
+        version: 8.23.4
 
   nuxt-toggly:
     dependencies:
@@ -189,8 +189,8 @@ importers:
         specifier: 3.2.7
         version: 3.2.7(@types/node@22.19.11)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.51.4)(yaml@2.8.2)
       ws:
-        specifier: 8.23.0
-        version: 8.23.0
+        specifier: 8.23.4
+        version: 8.23.4
 
   nuxt-toggly-server:
     dependencies:
@@ -201,8 +201,8 @@ importers:
         specifier: ^0.1.0
         version: 0.1.0
       ws:
-        specifier: 8.23.0
-        version: 8.23.0
+        specifier: 8.23.4
+        version: 8.23.4
     optionalDependencies:
       '@grpc/grpc-js':
         specifier: 1.14.5
@@ -3717,8 +3717,8 @@ packages:
   js-tokens@9.0.1:
     resolution: {integrity: sha512-mxa9E9ITFOt0ban3j6L5MpjwegGz6lBQmM1IJkWeBZGcMxto50+eWdjC/52xDbS2vy0k7vIMK0Fe2wfL9OQSpQ==}
 
-  js-yaml@4.3.2:
-    resolution: {integrity: sha512-SFNOvSJ+Dgf/9An904Yx+CgSlIPCkIpao4qo51lpee25TIRejdH3rhR4EZMGoNx3/TP3O+wzWuiTFl4sqbltzA==}
+  js-yaml@4.3.3:
+    resolution: {integrity: sha512-Ba8qCsNXxvfnGJyExbqwstn5IFwq8XC2HkzWmJasttDy0B+wDPhZ6CfwcSpSUcgjChic8VBPQG0yumFhofT0rQ==}
     hasBin: true
 
   jsesc@3.1.0:
@@ -5684,8 +5684,8 @@ packages:
   wrappy@1.0.2:
     resolution: {integrity: sha512-l4Sp/DRseor9wL6EvV2+TuQn63dMkPjZ/sp9XkghTEbV9KlPS1xUsZ3u7/IQO4wxtcFB4bgpQPRcR3QCvezPcQ==}
 
-  ws@8.23.0:
-    resolution: {integrity: sha512-wCkmX8QMOrKjgO8HW2WyDbTSGeqkocxgDzS9iR79rEAexty6/2qzilx3Ag8Tqf9ykop3irLKle0MtVn5qjVnoQ==}
+  ws@8.23.4:
+    resolution: {integrity: sha512-fCvBW950sCPQdxt9hnxMvBNfEuoVX+yoX47AfFV1lrNkH2UVa51ek9M44MbNYqJ8yL6akB3JNdzSYGjeDv3DMw==}
     engines: {node: '>=10.0.0'}
     peerDependencies:
       bufferutil: ^4.0.1
@@ -6506,7 +6506,7 @@ snapshots:
       globals: 14.0.0
       ignore: 5.3.2
       import-fresh: 3.3.1
-      js-yaml: 4.3.2
+      js-yaml: 4.3.3
       minimatch: 3.1.5
       strip-json-comments: 3.1.1
     transitivePeerDependencies:
@@ -6742,7 +6742,7 @@ snapshots:
       vite-plugin-inspect: 11.3.3(@nuxt/kit@4.7.1(@nuxt/schema@3.21.10)(confbox@0.3.2)(dotenv@17.4.2)(giget@3.3.2)(jiti@2.7.0)(magic-string@0.30.21)(mlly@1.8.2)(oxc-parser@0.140.0)(unplugin@3.8.0(esbuild@0.28.2)(rollup@4.71.1)(vite@7.3.8(@types/node@22.19.11)(jiti@2.7.0)(terser@5.51.4)(yaml@2.8.2))))(vite@7.3.8(@types/node@22.19.11)(jiti@2.7.0)(terser@5.51.4)(yaml@2.8.2))
       vite-plugin-vue-tracer: 1.7.0(vite@7.3.8(@types/node@22.19.11)(jiti@2.7.0)(terser@5.51.4)(yaml@2.8.2))(vue@3.5.48(typescript@5.9.3))
       which: 6.0.1
-      ws: 8.23.0
+      ws: 8.23.4
     transitivePeerDependencies:
       - '@azure/app-configuration'
       - '@azure/cosmos'
@@ -9161,7 +9161,7 @@ snapshots:
       buffer-image-size: 0.6.4
       entities: 7.0.1
       whatwg-mimetype: 3.0.0
-      ws: 8.23.0
+      ws: 8.23.4
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
@@ -9386,7 +9386,7 @@ snapshots:
 
   js-tokens@9.0.1: {}
 
-  js-yaml@4.3.2:
+  js-yaml@4.3.3:
     dependencies:
       argparse: 2.0.1
 
@@ -11748,7 +11748,7 @@ snapshots:
 
   wrappy@1.0.2: {}
 
-  ws@8.23.0: {}
+  ws@8.23.4: {}
 
   wsl-utils@0.1.0:
     dependencies:

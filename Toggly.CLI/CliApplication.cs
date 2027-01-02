@@ -42,7 +42,7 @@ public static class CliApplication
             description: "OAuth2 authority URL (defaults to https://auth.toggly.io)");
         var baseUrlOption = new Option<string?>(
             "--base-url",
-            description: "Base URL for Toggly API (defaults to https://app.toggly.io/api)");
+            description: $"Base URL for Toggly API (defaults to {Constants.DefaultBaseUrl})");
         var verboseOption = new Option<bool>(
             "--verbose",
             description: "Enable verbose output");
@@ -133,8 +133,10 @@ public static class CliApplication
             return null;
         }
 
-        var httpClient = new HttpClient();
-        var authService = new AuthService(httpClient);
+        // A 303 can turn a PUT into a GET and make its response look like a
+        // completed write. Never follow redirects on the management transport.
+        var httpClient = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false });
+        var authService = new AuthService(new HttpClient());
         return new TogglyApiClient(
             httpClient,
             authService,

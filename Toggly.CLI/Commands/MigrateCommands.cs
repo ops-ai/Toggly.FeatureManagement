@@ -1,6 +1,9 @@
+using System.Buffers.Binary;
 using System.CommandLine;
 using System.CommandLine.Invocation;
+using System.Security.Cryptography;
 using System.Text.Json;
+using Toggly.CLI.Filters;
 using Toggly.CLI.Models;
 using Toggly.CLI.Output;
 using Toggly.CLI.Services;
@@ -18,7 +21,19 @@ public static class MigrateCommands
         bool Apply,
         bool DryRun,
         Option<string?> AppOption,
-        Option<string?> EnvOption);
+        Option<string?> EnvOption,
+        Option<string?> IdempotencyKey);
+
+    public sealed record MappingWarning(int Row, string Mapping, string Message);
+
+    public sealed record MappingSummary(int MappedCount, int PartialCount, int SkippedCount, MappingWarning[] Warnings);
+
+    public sealed record PendingImportReport(int PendingRow, MappingSummary Compatibility);
+
+    public sealed record UnleashApplySummary(int Created, int Updated, MappingSummary Compatibility)
+    {
+        public string Status { get; } = "applied";
+    }
 
     private sealed record UnleashApplyContext(
         string ApplicationId,
@@ -62,6 +77,7 @@ public static class MigrateCommands
         command.AddOption(envOption);
         command.AddOption(dryRunOption);
         command.AddOption(applyOption);
+        var keyOption = EnvironmentWriteCommand.AddKeyOption(command);
 
         command.SetHandler(async (InvocationContext context) =>
         {
@@ -74,7 +90,8 @@ public static class MigrateCommands
                     context.ParseResult.GetValueForOption(applyOption),
                     context.ParseResult.GetValueForOption(dryRunOption),
                     appOption,
-                    envOption));
+                    envOption,
+                    keyOption));
         });
 
         return command;
@@ -137,11 +154,12 @@ public static class MigrateCommands
         if (apiClient is null)
             return;
 
-        await CommandOptions.RunApiAsync(context, cli, "Error applying Unleash import", () =>
+        await EnvironmentWriteCommand.RunAsync(context, cli, options.IdempotencyKey, key =>
             ApplyUnleashImportAsync(
                 context,
                 cli,
                 apiClient,
+                key,
                 new UnleashApplyContext(
                     applicationId,
                     environment,
@@ -178,6 +196,7 @@ public static class MigrateCommands
         InvocationContext context,
         CliCommandContext cli,
         TogglyApiClient apiClient,
+        Guid importKey,
         UnleashApplyContext apply)
     {
         var existing = await apiClient.ListFeaturesAsync(apply.ApplicationId, context.GetCancellationToken());
@@ -188,16 +207,31 @@ public static class MigrateCommands
         var created = 0;
         var updated = 0;
 
-        foreach (var item in apply.Plan.Items)
+        for (var index = 0; index < apply.Plan.Items.Count; index++)
         {
+            var item = apply.Plan.Items[index];
             if (existingKeys.Contains(item.FeatureKey))
             {
-                await apiClient.UpdateFeatureEnvironmentAsync(
+                var result = await apiClient.UpdateFeatureEnvironmentAsync(
                     apply.ApplicationId,
                     apply.Environment,
                     item.FeatureKey,
                     item.Filters,
+                    ImportRowKey(importKey, index),
                     context.GetCancellationToken());
+                if (result.ChangeId != null)
+                {
+                    await EnvironmentWriteCommand.ReportAsync(context, cli, result);
+                    if (cli.Output.IsJson(context))
+                    {
+                        // Preserve the two-field pending response on stdout. These
+                        // plan warnings also cover rows that have not run yet.
+                        var report = new PendingImportReport(index + 1, DescribeMappings(apply.Plan));
+                        await cli.Output.WriteErrorAsync(JsonSerializer.Serialize(
+                            report, TogglyJsonSerializerContext.Default.PendingImportReport));
+                    }
+                    return;
+                }
                 updated++;
                 continue;
             }
@@ -218,12 +252,61 @@ public static class MigrateCommands
             created++;
         }
 
-        await cli.Output.WriteLinesAsync([
-            $"Applied Unleash import into app '{apply.ApplicationId}' environment '{apply.Environment}'",
-            $"Created: {created}  Updated: {updated}",
-            apply.ReportText,
-            .. apply.SkippedImportWarnings
-        ]);
+        await cli.Output.WriteAsync(
+            context,
+            new UnleashApplySummary(created, updated, DescribeMappings(apply.Plan)),
+            TogglyJsonSerializerContext.Default.UnleashApplySummary,
+            summary => [
+                $"Applied Unleash import into app '{apply.ApplicationId}' environment '{apply.Environment}'",
+                $"Created: {summary.Created}  Updated: {summary.Updated}",
+                apply.ReportText,
+                .. apply.SkippedImportWarnings
+            ]);
+    }
+
+    private static MappingSummary DescribeMappings(UnleashImportPlan plan)
+    {
+        // Human notes can contain imported values and strategy names. Build
+        // script warnings from mapping outcomes and known filter types only.
+        var warnings = new List<MappingWarning>();
+        for (var i = 0; i < plan.Items.Count; i++)
+        {
+            var item = plan.Items[i];
+            if (item.Status == UnleashMappingStatus.Skipped)
+                warnings.Add(new(i + 1, "skipped", "Maps to off. Review the environment and configure missing strategies manually."));
+            else if (item.Status == UnleashMappingStatus.Partial)
+            {
+                var prefix = item.HasConstraints ? "Targeting constraints were omitted. " : string.Empty;
+                warnings.Add(new(i + 1, "partial", prefix + DescribePartialMapping(item)));
+            }
+        }
+        return new MappingSummary(plan.Report.MappedCount, plan.Report.PartialCount,
+            plan.Report.SkippedCount, warnings.ToArray());
+    }
+
+    private static string DescribePartialMapping(UnleashImportPlanItem item)
+    {
+        if (item.Filters.Count == 0)
+            return "Maps to off. Review omitted targeting and variants before enabling.";
+        if (item.Filters.Any(filter => filter.Name == StandardFilterCatalog.AlwaysOn))
+            return "Includes AlwaysOn. Review the audience and restore any missing constraints or variants.";
+        if (item.Filters.Any(filter => filter.Name == StandardFilterCatalog.Percentage))
+            return "Rollout buckets can differ. Freeze the rollout and verify targeting, constraints and variants.";
+        return "Targeting may differ. Review missing strategies, constraints and variants before continuing.";
+    }
+
+    // Use the absolute row, including creates, so retries do not shift later keys
+    // when a previously created feature now exists. The payload is intentionally
+    // excluded so changes at the same position conflict with an outstanding request.
+    private static Guid ImportRowKey(Guid importKey, int index)
+    {
+        Span<byte> seed = stackalloc byte[20];
+        importKey.TryWriteBytes(seed, bigEndian: true, out _);
+        BinaryPrimitives.WriteInt32BigEndian(seed[16..], index);
+        var hash = SHA256.HashData(seed);
+        hash[6] = (byte)((hash[6] & 0x0f) | 0x80); // UUIDv8
+        hash[8] = (byte)((hash[8] & 0x3f) | 0x80);
+        return new Guid(hash.AsSpan(0, 16), bigEndian: true);
     }
 
     internal static UnleashImportPlan BuildImportPlan(IReadOnlyList<UnleashFeatureDto> features)
@@ -280,7 +363,8 @@ public static class MigrateCommands
             enabled && filters.Count > 0,
             filters,
             status,
-            note);
+            note,
+            HasConstraints: feature.Strategies?.Any(s => !s.Disabled && s.Constraints is { Count: > 0 }) == true);
     }
 
     private static UnleashImportPlanItem CreateUnmatchedEnvironmentItem(
@@ -322,5 +406,6 @@ public static class MigrateCommands
         bool Enabled,
         List<FeatureFilter> Filters,
         UnleashMappingStatus Status,
-        string Note);
+        string Note,
+        bool HasConstraints = false);
 }

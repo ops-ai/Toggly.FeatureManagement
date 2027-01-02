@@ -294,8 +294,21 @@ jobs:
             echo "present=true" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Submit to winget-pkgs
+      # wingetcreate's built-in fork sync fails when the token owner's
+      # winget-pkgs fork is far behind upstream ("could not be synced").
+      # Prepare: skip if already published / PR open, else force-sync the fork.
+      - name: Prepare winget-pkgs fork
+        id: prepare
         if: steps.secrets.outputs.present == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.WINGET_TOKEN }}
+        run: |
+          chmod +x Toggly.CLI/packaging/scripts/winget-prepare-submit.sh
+          Toggly.CLI/packaging/scripts/winget-prepare-submit.sh "${{ needs.resolve.outputs.version }}"
+
+      - name: Submit to winget-pkgs
+        if: steps.secrets.outputs.present == 'true' && steps.prepare.outputs.skip_submit != 'true'
         shell: pwsh
         env:
           WINGET_CREATE_GITHUB_TOKEN: ${{ secrets.WINGET_TOKEN }}
@@ -309,6 +322,7 @@ jobs:
             throw "Manifest directory not found: $manifestDir"
           }
           Get-ChildItem -LiteralPath $manifestDir | ForEach-Object { $_.FullName }
+          # aka.ms/wingetcreate/latest tracks the current release (not pinned).
           Invoke-WebRequest -Uri 'https://aka.ms/wingetcreate/latest' -OutFile wingetcreate.exe
           # submit works for first publish and later versions (unlike update,
           # which requires the package to already exist in winget-pkgs).

@@ -21,8 +21,7 @@ public class TogglyConfig
     public string? Authority { get; set; }
 
     /// <summary>
-    /// Base URL for Toggly API (defaults to https://app.toggly.io/api)
+    /// Base URL for Toggly API (defaults to https://app.toggly.io/api/v2)
     /// </summary>
-    public string BaseUrl { get; set; } = "https://app.toggly.io/api";
+    public string BaseUrl { get; set; } = Constants.DefaultBaseUrl;
 }
-
