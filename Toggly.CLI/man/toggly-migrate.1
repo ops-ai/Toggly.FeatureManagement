@@ -1,6 +1,6 @@
 .\" Generated from Docs/command-catalog.json — do not edit by hand.
 .\" Regenerate: ./Toggly.CLI/scripts/generate-manpages.py
-.TH TOGGLY-MIGRATE 1 "2026-10-03" "Toggly CLI" "User Commands"
+.TH TOGGLY-MIGRATE 1 "2026-12-30" "Toggly CLI" "User Commands"
 .SH NAME
 toggly-migrate \- Import feature flags from other platforms into Toggly
 .SH SYNOPSIS
@@ -12,9 +12,13 @@ Import an Unleash export or Admin API feature list into a Toggly app and
 environment\&. Default is dry\-run (compatibility report only); pass \-\-apply
 to create missing features and set environment filters\&.
 .PP
-.B toggly\-cli migrate unleash \-\-file <path> \-\-app <appId> \-\-environment <env> [\-\-dry\-run] [\-\-apply]
+.B toggly\-cli migrate unleash \-\-file <path> \-\-app <appId> \-\-environment <env> [\-\-dry\-run] [\-\-apply [\-\-idempotency\-key <uuid>]]
 .SH OPTIONS
 Options for migrate unleash:
+.TP
+.B \-\-idempotency\-key
+Nonempty UUID for an import\&. Generates separate keys for environment writes
+by row\&. Stops at the first pending change\&. Earlier changes may persist\&.
 .TP
 .B \-\-file
 Path to Unleash export JSON (or Admin API features payload)
@@ -46,7 +50,7 @@ OAuth2 client secret (or set TOGGLY_CLIENT_SECRET)
 OAuth2 authority URL (defaults to https://auth\&.toggly\&.io)
 .TP
 .B \-\-base\-url
-Base URL for Toggly API (defaults to https://app\&.toggly\&.io/api)
+Base URL for Toggly API (defaults to https://app\&.toggly\&.io/api/v2)
 .TP
 .B \-\-verbose
 Enable verbose output
@@ -70,6 +74,10 @@ Runtime or API error (including HTTP 404)
 .B 2
 Usage, validation, missing auth, or missing \-\-app/\-\-env when no context
 default is set
+.TP
+.B 3
+Environment change pending approval\&. Record the change ID and stop dependent
+steps\&.
 .SH SEE ALSO
 toggly\-feature(1), toggly\-app(1), toggly(1).
 .SH ONLINE DOCS

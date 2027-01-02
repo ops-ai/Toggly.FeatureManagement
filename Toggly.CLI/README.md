@@ -54,6 +54,89 @@ toggly-cli --json feature list
 
 CI client credentials: set `TOGGLY_CLIENT_ID` + `TOGGLY_CLIENT_SECRET` (or pass `--client-id` / `--client-secret`). Auth priority and exit codes are documented at [docs.toggly.io/sdks/cli](https://docs.toggly.io/sdks/cli).
 
+## Approval and CI retries
+
+Use CLI **0.6.0** once the `cli-v0.6.0` release is available. Pin the binary in
+each job. Updating the wrapper alone leaves the previous CLI in use.
+
+`feature update-environment`, its flat alias `update-feature-environment` and
+`migrate unleash --apply` write existing features with
+`PUT /api/v2/applications/{app}/environments/{env}/features/{key}`. The default
+management URL is `https://app.toggly.io/api/v2`. A custom `--base-url` or
+`TOGGLY_BASE_URL` supplies the full prefix. Include the API version when
+connecting directly to Toggly. Use the final URL. The CLI refuses management
+redirects and rejects write responses from a different method or URL.
+
+| Exit | Meaning | Script behavior |
+| --- | --- | --- |
+| 0 | Applied environment write | HTTP 200 returns a filter array or an empty body. `--json` preserves the array and prints `{"status":"applied"}` for an empty body. A completed import prints `status`, `created` and `updated` with `--json`. |
+| 3 | Pending approval | HTTP 202, or HTTP 200 for a staged member request, returns `{"status":"pending","changeId":"…"}`. The CLI prints that ID. Stop dependent steps and verify the reviewed result before continuing. |
+| 1 | Failure | Denied, malformed, unexpected or interrupted responses stop the command. Reconcile HTTP 409 with the existing change before starting another. |
+| 2 | Invalid configuration or input | Correct the input before trying again. |
+
+Legacy workspaces may return the same HTTP 200 filter array for a staged
+member write. Verify the live state separately in those workspaces.
+
+Generate a nonempty hyphenated UUID **before** a retriable step. Keep it in
+your pipeline inputs across attempts. Assign one UUID per logical write or
+import. Supply it via `--idempotency-key`. Without this option the CLI picks
+a fresh UUID each invocation. Never use a credential as the key.
+
+Only retry the same account, method, URL and body with the same key.
+An authorized retry of a still-pending submission returns the original ID.
+This guarantee covers pending environment changes only. Check the queue
+after a transport interruption. Once the change has been reviewed, use a
+new key for new work.
+
+An import derives separate keys from the import UUID and each row's position.
+It stops on the first pending change or failure. Earlier changes may have
+applied. Reconcile those changes before replaying an identical export in the
+same order. Creating a missing feature uses a separate POST without pending
+deduplication.
+
+For `migrate unleash --apply --json`, a completed import includes
+`compatibility` on stdout. On exit 3, stdout still contains only the pending
+status and change ID. Read the separate JSON line on stderr for `pendingRow`
+and `compatibility`. The compatibility counts (`mappedCount`, `partialCount`,
+`skippedCount`) and `warnings` cover the entire plan, including unsubmitted
+rows. Row numbers start at 1 in dry-run order and exclude nameless entries.
+Check each warning before deployment. Omitted constraints can leave an
+AlwaysOn filter unrestricted. Skipped strategies may leave a feature off.
+
+### GitHub Actions
+
+Provide `change_uuid` as a stable workflow input. Keep the default rule that
+later deployment steps run only after success.
+
+```yaml
+- uses: ops-ai/toggly-action@v1
+  with:
+    version: '0.6.0'
+    args: >-
+      feature update-environment --app shop --env Production
+      --feature-key checkout --enable --json
+      --idempotency-key ${{ inputs.change_uuid }}
+  env:
+    TOGGLY_CLIENT_ID: ${{ secrets.TOGGLY_CLIENT_ID }}
+    TOGGLY_CLIENT_SECRET: ${{ secrets.TOGGLY_CLIENT_SECRET }}
+```
+
+### Azure Pipelines
+
+Set `CheckoutChangeUuid` once per logical write and keep it across job retries.
+
+```yaml
+- task: TogglyCLI@1
+  inputs:
+    version: '0.6.0'
+    clientId: $(TOGGLY_CLIENT_ID)
+    clientSecret: $(TOGGLY_CLIENT_SECRET)
+    args: >-
+      feature update-environment --app shop --env Production
+      --feature-key checkout --enable --json
+      --idempotency-key $(CheckoutChangeUuid)
+```
+
 ## License
 
 See the repository LICENSE file.
