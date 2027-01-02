@@ -207,7 +207,7 @@ jobs:
         run: test -n "${SONAR_TOKEN}" || { echo "SonarCloud token is required"; exit 1; }
 
       - name: SonarCloud Scan
-        uses: SonarSource/sonarqube-scan-action@v8.3.0
+        uses: SonarSource/sonarqube-scan-action@v9.0.0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
@@ -243,7 +243,7 @@ jobs:
 
       - name: SonarQube Server Scan
         if: ${{ !cancelled() && (success() || failure()) && steps.validate-sonarqube-server-credentials.outcome == 'success' }}
-        uses: SonarSource/sonarqube-scan-action@v8.3.0
+        uses: SonarSource/sonarqube-scan-action@v9.0.0
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_SERVER_TOKEN }}
           SONAR_HOST_URL: ${{ secrets.SONAR_HOST_URL }}
@@ -503,7 +503,7 @@ jobs:
 
       - name: SonarCloud Scan
         if: ${{ toJSON(inputs.run_reporting) != 'false' && !(github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork) && (github.event_name != 'pull_request' || github.event.pull_request.user.login != 'dependabot[bot]') }}
-        uses: SonarSource/sonarqube-scan-action@v8.3.0
+        uses: SonarSource/sonarqube-scan-action@v9.0.0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
@@ -531,7 +531,7 @@ jobs:
 
       - name: SonarQube Server Scan
         if: ${{ !cancelled() && (success() || failure()) && toJSON(inputs.run_reporting) != 'false' && !(github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork) && steps.validate-sonarqube-server-credentials.outcome == 'success' && (github.event_name != 'pull_request' || github.event.pull_request.user.login != 'dependabot[bot]') }}
-        uses: SonarSource/sonarqube-scan-action@v8.3.0
+        uses: SonarSource/sonarqube-scan-action@v9.0.0
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_SERVER_TOKEN }}
           SONAR_HOST_URL: ${{ secrets.SONAR_HOST_URL }}
@@ -722,7 +722,7 @@ jobs:
           suffix: ${{ vars.SONAR_PROJECT_VERSION_SUFFIX }}
 
       - name: SonarQube Server main analysis
-        uses: SonarSource/sonarqube-scan-action@v8.3.0
+        uses: SonarSource/sonarqube-scan-action@v9.0.0
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_SERVER_TOKEN }}
           SONAR_HOST_URL: ${{ secrets.SONAR_HOST_URL }}
