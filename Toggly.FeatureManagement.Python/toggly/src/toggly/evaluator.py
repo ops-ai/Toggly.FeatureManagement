@@ -295,8 +295,7 @@ class TargetingEvaluator(FilterEvaluator):
         """Evaluate targeting filter."""
         params = filter_.parameters
 
-        users = self._get_users(params)
-        if users and context.identity in users:
+        if isinstance(context.identity, str) and self._matches_user(params, context.identity):
             return True
 
         groups = self._get_groups(params)
@@ -316,19 +315,23 @@ class TargetingEvaluator(FilterEvaluator):
         bucket = PercentageEvaluator()._calculate_bucket(context.identity, feature_key)
         return bucket < default_percentage
 
-    def _get_users(self, params: dict[str, Any]) -> set[str]:
-        """Extract user list from parameters."""
-        users: set[str] = set()
+    def _matches_user(self, params: dict[str, Any], identity: str) -> bool:
+        """Compare user IDs without changing the identity used for rollout bucketing."""
+        ignore_case = str(params.get("IgnoreCase")).lower() == "true"
+        expected = identity.lower() if ignore_case else identity
+
+        def matches(user: str) -> bool:
+            return (user.lower() if ignore_case else user) == expected
 
         users_str = params.get("users") or params.get("Users")
-        if users_str:
-            users.update(u.strip() for u in str(users_str).split(",") if u.strip())
+        if users_str and any(matches(u.strip()) for u in str(users_str).split(",") if u.strip()):
+            return True
 
-        for key, value in params.items():
-            if key.startswith("Audience.Users:") and value:
-                users.add(str(value))
-
-        return users
+        return any(
+            matches(str(value))
+            for key, value in params.items()
+            if key.startswith("Audience.Users:") and value
+        )
 
     def _get_groups(self, params: dict[str, Any]) -> set[str]:
         """Extract group list from parameters."""

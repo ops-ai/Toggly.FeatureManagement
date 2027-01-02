@@ -1,5 +1,6 @@
 ﻿using Microsoft.Extensions.DependencyInjection;
 using Microsoft.FeatureManagement;
+using Microsoft.FeatureManagement.FeatureFilters;
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
@@ -15,6 +16,7 @@ namespace Toggly.FeatureManagement
     public class TogglyFeatureManager : IFeatureManager
     {
         private readonly IFeatureManager _featureManager;
+        private readonly ITargetingContextAccessor? _targeting;
 
         private readonly IFeatureUsageStatsProvider _featureUsageStatsProvider;
 
@@ -40,6 +42,7 @@ namespace Toggly.FeatureManagement
         public TogglyFeatureManager(IFeatureManager featureManager, IFeatureUsageStatsProvider featureUsageStatsProvider, ISecureFeatureProvider secureFeatureProvider, IServiceProvider serviceProvider)
         {
             _featureManager = featureManager;
+            _targeting = serviceProvider.GetService<ITargetingContextAccessor>();
             _featureUsageStatsProvider = featureUsageStatsProvider;
             _secureFeatureProvider = secureFeatureProvider;
             _definitions = serviceProvider.GetService<IFeatureDefinitionModelProvider>();
@@ -63,11 +66,15 @@ namespace Toggly.FeatureManagement
         public async Task<bool> IsEnabledAsync(string feature)
         {
             using var evaluationScope = _evaluationSnapshotScope?.BeginScope();
+            var provider = _definitions as TogglyFeatureProvider;
+            var generation = provider?.SegmentExperiments;
+            using var exposure = BeginExposure(generation, feature);
             bool allowed = await EvaluateUserOnlyAsync(feature).ConfigureAwait(false);
             allowed = await ApplySecurityAsync(feature, allowed).ConfigureAwait(false);
 
             //Notify usage stats service that it was checked
-            await _featureUsageStatsProvider.RecordCheckAsync(feature, allowed).ConfigureAwait(false);
+            if (await ShouldRecordAsync(feature, allowed, null, exposure, generation).ConfigureAwait(false))
+                await _featureUsageStatsProvider.RecordCheckAsync(feature, allowed).ConfigureAwait(false);
 
             return allowed;
         }
@@ -82,13 +89,38 @@ namespace Toggly.FeatureManagement
         public async Task<bool> IsEnabledAsync<TContext>(string feature, TContext context)
         {
             using var evaluationScope = _evaluationSnapshotScope?.BeginScope();
+            var provider = _definitions as TogglyFeatureProvider;
+            var generation = provider?.SegmentExperiments;
+            using var exposure = BeginExposure(generation, feature);
             bool allowed = await EvaluateWithContextAsync(feature, context).ConfigureAwait(false);
             allowed = await ApplySecurityAsync(feature, allowed).ConfigureAwait(false);
 
             //Notify usage stats service that it was checked
-            await _featureUsageStatsProvider.RecordUsageAsync(feature, context, allowed).ConfigureAwait(false);
+            if (await ShouldRecordAsync(feature, allowed, context, exposure, generation).ConfigureAwait(false))
+                await _featureUsageStatsProvider.RecordUsageAsync(feature, context, allowed).ConfigureAwait(false);
 
             return allowed;
+        }
+
+        private async Task<bool> ShouldRecordAsync(string feature, bool allowed, object? context,
+            SegmentExperiment.Exposure? exposure, IReadOnlyDictionary<string, SegmentExperiment>? generation)
+        {
+            var provider = _definitions as TogglyFeatureProvider;
+            // Ordinary checks survive unrelated refreshes. Never attribute an ordinary check
+            // to a newly started segment experiment, or a segment check to a later generation.
+            if (exposure == null) return provider?.SegmentExperiments.ContainsKey(feature) != true;
+            return await exposure.MatchesAsync(allowed, _targeting, context).ConfigureAwait(false)
+                && ReferenceEquals(provider?.SegmentExperiments, generation);
+        }
+
+        private SegmentExperiment.Exposure? BeginExposure(IReadOnlyDictionary<string, SegmentExperiment>? generation,
+            string feature)
+        {
+            if (generation != null)
+                return generation.TryGetValue(feature, out var current) ? new SegmentExperiment.Exposure(current) : null;
+            if (!TryGetDefinition(feature, out var model) || model == null) return null;
+            var experiment = SegmentExperiment.Read(model);
+            return experiment == null ? null : new SegmentExperiment.Exposure(experiment);
         }
 
         private async Task<bool> EvaluateUserOnlyAsync(string feature)

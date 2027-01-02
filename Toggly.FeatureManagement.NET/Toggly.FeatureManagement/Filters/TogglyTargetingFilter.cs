@@ -51,6 +51,7 @@ namespace Toggly.FeatureManagement.Filters
 
             var (userId, groups) = await ResolveTargetingContextAsync().ConfigureAwait(false);
 
+            SegmentExperiment.Exposure.Capture(context.FeatureName, parameters["Experiment.Id"], userId);
             if (IsExcluded(parameters, userId, groups, comparison, comparer))
                 return false;
 

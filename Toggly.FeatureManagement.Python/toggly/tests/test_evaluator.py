@@ -201,6 +201,16 @@ class TestTimeWindowEvaluator:
 class TestTargetingEvaluator:
     """Tests for Targeting filter evaluator."""
 
+    def test_indexed_users_require_explicit_ignore_case(self) -> None:
+        evaluator = TargetingEvaluator()
+        filter_ = FeatureFilter(name="Targeting", parameters={"Audience.Users:0": "Alice"})
+        context = EvaluationContext(identity="alice")
+        assert not evaluator.evaluate(filter_, "flag", context)
+        filter_.parameters["IgnoreCase"] = "invalid"
+        assert not evaluator.evaluate(filter_, "flag", context)
+        filter_.parameters["IgnoreCase"] = "True"
+        assert evaluator.evaluate(filter_, "flag", context)
+
     def test_user_in_list_returns_true(self) -> None:
         """Test user in target list returns True."""
         evaluator = TargetingEvaluator()

@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.5.1
+
+2026-12-30
+
+### Fixed
+- Targeting now matches user IDs case-insensitively when a definition sets
+  `IgnoreCase` to `true` or `"true"`. Omitting the setting or setting it to
+  `false` preserves case-sensitive matching.
+
 ## 2.5.0
 
 2026-11-28

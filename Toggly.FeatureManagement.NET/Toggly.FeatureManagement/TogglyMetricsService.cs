@@ -9,6 +9,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Microsoft.FeatureManagement;
+using Microsoft.FeatureManagement.FeatureFilters;
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
@@ -58,6 +59,7 @@ namespace Toggly.FeatureManagement
         private readonly IFeatureExperimentProvider _featureExperimentProvider;
 
         private readonly IFeatureManager _featureManager;
+        private readonly ITargetingContextAccessor? _targeting;
 
         private readonly IMetricsRegistryService _metricsRegistryService;
 
@@ -94,6 +96,7 @@ namespace Toggly.FeatureManagement
             _baseUrl = togglySettings.Value.ResolveMetricsBaseUrl();
             _featureExperimentProvider = (IFeatureExperimentProvider)featureDefinitionProvider;
             _featureManager = featureManager;
+            _targeting = serviceProvider.GetService<ITargetingContextAccessor>();
             _metricsRegistryService = serviceProvider.GetRequiredService<IMetricsRegistryService>();
             appInstanceName = togglySettings.Value.InstanceName ?? Environment.MachineName;
             _metricsClient = metricsClient;
@@ -541,15 +544,43 @@ namespace Toggly.FeatureManagement
         }
 
         /// <inheritdoc/>
+        private async Task<List<(string Feature, bool Treatment)>> ExperimentMeasurementsAsync(
+            string key, object? context, Func<string, Task<bool>> evaluate)
+        {
+            var matches = new List<(string Feature, bool Treatment)>();
+            var provider = _featureExperimentProvider as TogglyFeatureProvider;
+            var generation = provider?.SegmentExperiments;
+
+            // Read both maps before awaiting context or evaluation. If publication overlaps either
+            // operation, keep only the global measurement and avoid attributing it to the new audience.
+            var legacy = _featureExperimentProvider.GetFeaturesForMetric(key);
+            if (generation != null && generation.Values.Any(e => e.Tracks(key)))
+            {
+                var identity = await SegmentExperiment.IdentityAsync(_targeting).ConfigureAwait(false);
+                if (identity != null)
+                    matches.AddRange(generation.Values
+                        .Where(experiment => experiment.Includes(identity, key, context))
+                        .Select(experiment => (experiment.FeatureKey, experiment.Treatment(identity))));
+            }
+            if (legacy != null)
+                foreach (var feature in legacy)
+                {
+                    if (!ReferenceEquals(generation, provider?.SegmentExperiments)) break;
+                    matches.Add((feature, await evaluate(feature).ConfigureAwait(false)));
+                }
+            if (!ReferenceEquals(generation, provider?.SegmentExperiments)) matches.Clear();
+            return matches;
+        }
+
+        /// <inheritdoc/>
         public async Task MeasureAsync(string metricKey, double value)
         {
             TryLog(LogLevel.Trace, "Record feature usage: {metricKey}", metricKey);
             IncrementMeasurement(metricKey, null, value, true);
 
-            var features = _featureExperimentProvider.GetFeaturesForMetric(metricKey);
-            if (features != null)
-                foreach (var feature in features)
-                    IncrementMeasurement(metricKey, feature, value, await _featureManager.IsEnabledAsync(feature));
+            foreach (var match in await ExperimentMeasurementsAsync(metricKey, null,
+                _featureManager.IsEnabledAsync).ConfigureAwait(false))
+                IncrementMeasurement(metricKey, match.Feature, value, match.Treatment);
         }
 
         /// <inheritdoc/>
@@ -558,10 +589,9 @@ namespace Toggly.FeatureManagement
             TryLog(LogLevel.Trace, "Record feature usage: {metricKey}", metricKey);
             IncrementMeasurement(metricKey, null, value, true);
 
-            var features = _featureExperimentProvider.GetFeaturesForMetric(metricKey);
-            if (features != null)
-                foreach (var feature in features)
-                    IncrementMeasurement(metricKey, feature, value, await _featureManager.IsEnabledAsync(feature, context));
+            foreach (var match in await ExperimentMeasurementsAsync(metricKey, context,
+                feature => _featureManager.IsEnabledAsync(feature, context)).ConfigureAwait(false))
+                IncrementMeasurement(metricKey, match.Feature, value, match.Treatment);
         }
 
         #endregion
@@ -647,10 +677,9 @@ namespace Toggly.FeatureManagement
                 (date, metricKey, null, EnabledVariant, value)
             };
 
-            var features = _featureExperimentProvider.GetFeaturesForMetric(metricKey);
-            if (features != null)
-                foreach (var feature in features)
-                    batch.Add((date, metricKey, feature, (await _featureManager.IsEnabledAsync(feature).ConfigureAwait(false)) ? EnabledVariant : DisabledVariant, value));
+            foreach (var match in await ExperimentMeasurementsAsync(metricKey, null,
+                _featureManager.IsEnabledAsync).ConfigureAwait(false))
+                batch.Add((date, metricKey, match.Feature, match.Treatment ? EnabledVariant : DisabledVariant, value));
 
             if (!TryEnqueueObservationGroup(batch))
                 TryLog(LogLevel.Debug, "Pending metrics observations cap ({Cap}) reached; dropping observation {MetricKey}", MaxPendingObservations, metricKey);
@@ -672,10 +701,9 @@ namespace Toggly.FeatureManagement
                 (date, metricKey, null, EnabledVariant, value)
             };
 
-            var features = _featureExperimentProvider.GetFeaturesForMetric(metricKey);
-            if (features != null)
-                foreach (var feature in features)
-                    batch.Add((date, metricKey, feature, (await _featureManager.IsEnabledAsync(feature, context).ConfigureAwait(false)) ? EnabledVariant : DisabledVariant, value));
+            foreach (var match in await ExperimentMeasurementsAsync(metricKey, context,
+                feature => _featureManager.IsEnabledAsync(feature, context)).ConfigureAwait(false))
+                batch.Add((date, metricKey, match.Feature, match.Treatment ? EnabledVariant : DisabledVariant, value));
 
             if (!TryEnqueueObservationGroup(batch))
                 TryLog(LogLevel.Debug, "Pending metrics observations cap ({Cap}) reached; dropping observation {MetricKey}", MaxPendingObservations, metricKey);
@@ -714,10 +742,9 @@ namespace Toggly.FeatureManagement
             TryLog(LogLevel.Trace, "Record feature usage: {metricKey}", metricKey);
             IncrementMetricCounter(metricKey, null, value, true);
 
-            var features = _featureExperimentProvider.GetFeaturesForMetric(metricKey);
-            if (features != null)
-                foreach (var feature in features)
-                    IncrementMetricCounter(metricKey, feature, value, await _featureManager.IsEnabledAsync(feature));
+            foreach (var match in await ExperimentMeasurementsAsync(metricKey, null,
+                _featureManager.IsEnabledAsync).ConfigureAwait(false))
+                IncrementMetricCounter(metricKey, match.Feature, value, match.Treatment);
         }
 
         /// <inheritdoc/>
@@ -726,10 +753,9 @@ namespace Toggly.FeatureManagement
             TryLog(LogLevel.Trace, "Record feature usage: {metricKey}", metricKey);
             IncrementMetricCounter(metricKey, null, value, true);
 
-            var features = _featureExperimentProvider.GetFeaturesForMetric(metricKey);
-            if (features != null)
-                foreach (var feature in features)
-                    IncrementMetricCounter(metricKey, feature, value, await _featureManager.IsEnabledAsync(feature, context));
+            foreach (var match in await ExperimentMeasurementsAsync(metricKey, context,
+                feature => _featureManager.IsEnabledAsync(feature, context)).ConfigureAwait(false))
+                IncrementMetricCounter(metricKey, match.Feature, value, match.Treatment);
         }
 
         #endregion

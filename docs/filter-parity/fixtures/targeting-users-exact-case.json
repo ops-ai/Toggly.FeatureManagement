@@ -1,0 +1,21 @@
+{
+  "id": "targeting-users-exact-case",
+  "description": "Targeting rejects ALICE-42 against Alice-42 with IgnoreCase set to false",
+  "featureKey": "filter-targeting",
+  "requirementType": "Any",
+  "filters": [
+    {
+      "name": "Targeting",
+      "parameters": {
+        "Audience.DefaultRolloutPercentage": 0,
+        "Audience.Users:0": "other",
+        "Audience.Users:1": "Alice-42",
+        "IgnoreCase": false
+      }
+    }
+  ],
+  "context": {
+    "identity": "ALICE-42"
+  },
+  "expected": false
+}

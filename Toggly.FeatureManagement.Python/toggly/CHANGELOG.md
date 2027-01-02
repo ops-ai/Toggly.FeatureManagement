@@ -12,6 +12,13 @@
   (verified with 1.86.0). Open `protobuf>=4.25.0` continues to include
   protobuf 7.x (verified with 7.36.2).
 
+## 1.4.1 - 2026-12-30
+
+### Fixed
+- Targeting now matches user IDs case-insensitively when a definition sets
+  `IgnoreCase` to `true` or `"true"`. Omitting the setting or setting it to
+  `false` preserves case-sensitive matching.
+
 ## 1.4.0 - 2026-11-28
 
 ### Added

@@ -50,9 +50,38 @@ namespace Toggly.FeatureManagement
 
         private volatile EntityTagHeaderValue? _lastETag = null;
 
-        private readonly ConcurrentDictionary<string, FeatureDefinition> _definitions = new ConcurrentDictionary<string, FeatureDefinition>();
+        // Every map is prepared off to the side and published by one reference write.
+        // A malformed definition leaves both the last working flags and their telemetry intact.
+        private sealed class DefinitionGeneration
+        {
+            internal readonly ConcurrentDictionary<string, FeatureDefinition> Definitions;
+            internal readonly Dictionary<string, FeatureDefinitionModel> Models;
+            internal readonly HashSet<string> Secure;
+            internal readonly ConcurrentDictionary<string, ConcurrentHashSet<string>> Experiments =
+                new ConcurrentDictionary<string, ConcurrentHashSet<string>>();
+            internal readonly Dictionary<string, SegmentExperiment> Segments = new Dictionary<string, SegmentExperiment>();
 
-        private readonly ConcurrentDictionary<string, FeatureDefinitionModel> _featureModels = new ConcurrentDictionary<string, FeatureDefinitionModel>();
+            internal DefinitionGeneration(DefinitionGeneration? previous = null)
+            {
+                // Preserve the provider's existing behavior for omitted ordinary flags.
+                Definitions = previous == null ? new ConcurrentDictionary<string, FeatureDefinition>()
+                    : new ConcurrentDictionary<string, FeatureDefinition>(previous.Definitions);
+                Models = previous == null ? new Dictionary<string, FeatureDefinitionModel>()
+                    : new Dictionary<string, FeatureDefinitionModel>(previous.Models);
+                Secure = previous == null ? new HashSet<string>() : new HashSet<string>(previous.Secure);
+                if (previous == null) return;
+                foreach (var key in previous.Segments.Keys)
+                {
+                    Definitions.TryRemove(key, out _);
+                    Models.Remove(key);
+                    Secure.Remove(key);
+                }
+            }
+        }
+
+        private readonly object _applyLock = new object();
+        private volatile DefinitionGeneration _generation = new DefinitionGeneration();
+        internal IReadOnlyDictionary<string, SegmentExperiment> SegmentExperiments => _generation.Segments;
 
         private readonly ILogger _logger;
 
@@ -93,8 +122,6 @@ namespace Toggly.FeatureManagement
 
         private readonly string Version;
 
-        private readonly ConcurrentDictionary<string, ConcurrentHashSet<string>> _experiments = new ConcurrentDictionary<string, ConcurrentHashSet<string>>();
-
         private volatile WebsocketClient? _webSocketClient = null;
         private readonly object _webSocketLock = new object();
         private Timer? _wsPingTimer = null;
@@ -106,8 +133,6 @@ namespace Toggly.FeatureManagement
         private readonly bool _enabledByDefault;
 
         private readonly bool _useSignedDefinitions;
-
-        private readonly ConcurrentHashSet<string> _secureFeatures = new ConcurrentHashSet<string>();
 
         private readonly ConcurrentDictionary<string, (ECDsa Key, DateTime Expiry)> _ecDsaKeys = new ConcurrentDictionary<string, (ECDsa Key, DateTime Expiry)>();
 
@@ -974,38 +999,34 @@ namespace Toggly.FeatureManagement
 
         private void ApplyNewDefinitions(List<FeatureDefinitionModel> newDefinitions)
         {
-            foreach (var featureDefinition in newDefinitions)
+            var changes = new List<(string Key, bool Enabled)>();
+            lock (_applyLock)
             {
-                _featureModels.AddOrUpdate(featureDefinition.FeatureKey, featureDefinition, (_, __) => featureDefinition);
-                var newDefinition = BuildFeatureDefinition(featureDefinition);
-                if (featureDefinition.SecuredFeature) _secureFeatures.Add(featureDefinition.FeatureKey);
-                else _secureFeatures.TryRemove(featureDefinition.FeatureKey);
-                _definitions.AddOrUpdate(featureDefinition.FeatureKey, newDefinition, (name, def) => def = newDefinition);
-                _featureStateService.UpdateFeatureState(featureDefinition.FeatureKey, newDefinition.EnabledFor.Any(s => s.Name == "AlwaysOn"));
+                var next = new DefinitionGeneration(_generation);
+                foreach (var model in newDefinitions)
+                {
+                    var key = model.FeatureKey;
+                    var definition = BuildFeatureDefinition(model);
+                    changes.Add((key, definition.EnabledFor.Any(s => s.Name == "AlwaysOn")));
+                    next.Models[key] = model;
+                    next.Definitions[key] = definition;
+                    if (model.SecuredFeature) next.Secure.Add(key);
+                    else next.Secure.Remove(key);
+
+                    var segment = SegmentExperiment.Read(model);
+                    if (segment != null) next.Segments[key] = segment;
+                    else if (model.Metrics != null)
+                    {
+                        foreach (var metric in model.Metrics)
+                            next.Experiments.GetOrAdd(metric, _ => new ConcurrentHashSet<string>()).Add(key);
+                    }
+                }
+
+                _generation = next;
             }
-
-            var activeExperiments = newDefinitions
-                .Where(t => t.Metrics != null)
-                .SelectMany(t => t.Metrics!)
-                .Distinct()
-                .ToList();
-
-            var newExperiments = new Dictionary<string, ConcurrentHashSet<string>>();
-            foreach (var activeExperiment in activeExperiments)
-            {
-                var featureKeys = newDefinitions
-                    .Where(t => t.Metrics != null && t.Metrics.Contains(activeExperiment))
-                    .Select(t => t.FeatureKey)
-                    .ToList();
-                newExperiments[activeExperiment] = new ConcurrentHashSet<string>(featureKeys);
-            }
-
-            _experiments.Clear();
-            foreach (var kvp in newExperiments)
-            {
-                _experiments.TryAdd(kvp.Key, kvp.Value);
-            }
-
+            // Subscribers can run user code. Never invoke them while holding the publication lock.
+            foreach (var change in changes)
+                _featureStateService.UpdateFeatureState(change.Key, change.Enabled);
             _featureStateService.NotifyDefinitionsChanged();
         }
 
@@ -1158,7 +1179,7 @@ namespace Toggly.FeatureManagement
         /// <inheritdoc />
         public bool TryGetFeatureModel(string featureKey, out FeatureDefinitionModel? definition)
         {
-            if (_featureModels.TryGetValue(featureKey, out definition))
+            if (_generation.Models.TryGetValue(featureKey, out definition))
                 return true;
 
             definition = null;
@@ -1522,7 +1543,7 @@ namespace Toggly.FeatureManagement
                 }
             }
 
-            foreach (var feature in _definitions.Values)
+            foreach (var feature in _generation.Definitions.Values)
                 yield return feature;
         }
 
@@ -1547,7 +1568,7 @@ namespace Toggly.FeatureManagement
                 }
             }
 
-            if (_definitions.TryGetValue(featureName, out var updatedFeature))
+            if (_generation.Definitions.TryGetValue(featureName, out var updatedFeature))
                 return updatedFeature;
             
             return new FeatureDefinition { Name = featureName, EnabledFor = _enabledByDefault ? new List<FeatureFilterConfiguration> { new FeatureFilterConfiguration { Name = "AlwaysOn" } } : new List<FeatureFilterConfiguration>() };
@@ -1599,7 +1620,7 @@ namespace Toggly.FeatureManagement
         /// <returns></returns>
         public List<string>? GetFeaturesForMetric(string metricKey)
         {
-            if (_experiments.TryGetValue(metricKey, out var features))
+            if (_generation.Experiments.TryGetValue(metricKey, out var features))
                 return features.ToList();
             
             return null;
@@ -1612,12 +1633,13 @@ namespace Toggly.FeatureManagement
         public FeatureProviderDebugInfo GetDebugInfo()
         {
             // Minor race conditions acceptable for debug info (singleton, infrequent updates)
+            var current = _generation;
             return new FeatureProviderDebugInfo
             {
                 AppKey = SanitizedAppKey,
                 Environment = _environment,
-                Definitions = _definitions,
-                Experiments = _experiments,
+                Definitions = current.Definitions,
+                Experiments = current.Experiments,
                 UserAgent = new ProductInfoHeaderValue("toggly-dotnet", Version).ToString(),
                 LastError = _lastError,
                 LastErrorTime = _lastErrorTime,
@@ -1645,6 +1667,6 @@ namespace Toggly.FeatureManagement
         /// </summary>
         /// <param name="featureKey">Feature key</param>
         /// <returns>True if the feature requires a security check</returns>
-        public bool IsFeatureSecured(string featureKey) => _secureFeatures.Contains(featureKey);
+        public bool IsFeatureSecured(string featureKey) => _generation.Secure.Contains(featureKey);
     }
 }

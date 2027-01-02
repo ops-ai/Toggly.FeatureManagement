@@ -20,6 +20,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Removed unused local `connected_flag` assignments in the WebSocket connect
   path (RuboCop `Lint/UselessAssignment` after the lockfile refresh).
 
+## [2.1.1] - 2026-12-30
+
+### Fixed
+- Targeting now matches user IDs case-insensitively when a definition sets
+  `IgnoreCase` to `true` or `"true"`. Omitting the setting or setting it to
+  `false` preserves case-sensitive matching.
+
 ## [2.1.0] - 2026-11-28
 
 ### Added

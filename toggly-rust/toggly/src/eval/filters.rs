@@ -218,7 +218,17 @@ impl Evaluator for PercentageEvaluator {
 pub struct TargetingEvaluator;
 
 impl TargetingEvaluator {
-    fn collect_users(filter: &FeatureFilter) -> Vec<String> {
+    fn matches_user(filter: &FeatureFilter, identity: &str) -> bool {
+        let ignore_case =
+            as_string(filter, "IgnoreCase").is_some_and(|v| v.eq_ignore_ascii_case("true"));
+        let folded = ignore_case.then(|| identity.to_lowercase());
+        let matches = |user: &str| match &folded {
+            Some(_) if user.is_ascii() && identity.is_ascii() => {
+                user.eq_ignore_ascii_case(identity)
+            }
+            Some(expected) => user.to_lowercase() == *expected,
+            None => user == identity,
+        };
         let mut users = Vec::new();
         append_list_values(
             &mut users,
@@ -228,14 +238,25 @@ impl TargetingEvaluator {
             &mut users,
             param(filter, "Audience").or_else(|| param(filter, "audience")),
         );
-        for (key, value) in &filter.parameters {
-            if key.starts_with("Audience.Users:") && !value.is_null() {
-                append_list_values(&mut users, Some(value));
-            }
+        if users.iter().any(|user| matches(user)) {
+            return true;
         }
-        users.sort();
-        users.dedup();
-        users
+        filter.parameters.iter().any(|(key, value)| {
+            if !key.starts_with("Audience.Users:") || value.is_null() {
+                return false;
+            }
+            if let Some(id) = value.as_str() {
+                // Managed definitions carry one complete ID per indexed parameter.
+                return if ignore_case {
+                    matches(id)
+                } else {
+                    id.split(',').any(|part| part.trim() == identity)
+                };
+            }
+            users.clear();
+            append_list_values(&mut users, Some(value));
+            users.iter().any(|user| matches(user))
+        })
     }
 
     fn collect_groups(filter: &FeatureFilter) -> Vec<String> {
@@ -262,9 +283,8 @@ impl Evaluator for TargetingEvaluator {
         filter: &FeatureFilter,
         context: &EvalContext,
     ) -> crate::Result<bool> {
-        let users = Self::collect_users(filter);
         if let Some(identity) = identity_str(context) {
-            if users.iter().any(|u| u == identity) {
+            if Self::matches_user(filter, identity) {
                 return Ok(true);
             }
         }
@@ -856,6 +876,43 @@ mod tests {
             .claim("role", "admin")
             .build();
         assert!(evaluator.evaluate("parity", &filter, &context).unwrap());
+    }
+
+    #[test]
+    fn indexed_ignore_case_is_symmetric_for_ascii_and_unicode() {
+        for (user, identity) in [("k", "K"), ("K", "k")] {
+            let context = EvalContext::with_identity(identity);
+            let mut filter =
+                make_filter("Targeting", serde_json::json!({"Audience.Users:0": user}));
+            assert!(!TargetingEvaluator
+                .evaluate("flag", &filter, &context)
+                .unwrap());
+            filter.parameters.insert("IgnoreCase".into(), true.into());
+            assert!(TargetingEvaluator
+                .evaluate("flag", &filter, &context)
+                .unwrap());
+        }
+    }
+
+    #[test]
+    fn indexed_users_require_explicit_ignore_case() {
+        let context = EvalContext::with_identity("alice");
+        let mut filter = make_filter(
+            "Targeting",
+            serde_json::json!({"Audience.Users:0": "Alice"}),
+        );
+        let matches = |f: &FeatureFilter| TargetingEvaluator.evaluate("flag", f, &context).unwrap();
+        assert!(!matches(&filter));
+        filter
+            .parameters
+            .insert("IgnoreCase".into(), "invalid".into());
+        assert!(!matches(&filter));
+        filter.parameters.insert("IgnoreCase".into(), "True".into());
+        assert!(matches(&filter));
+        filter
+            .parameters
+            .insert("Audience.Users:0".into(), "Alice,B".into());
+        assert!(!matches(&filter));
     }
 
     #[test]
