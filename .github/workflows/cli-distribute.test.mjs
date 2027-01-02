@@ -104,6 +104,14 @@ test('each channel fails the run independently and the summary distinguishes a s
   }
 });
 
+test('WinGet links to the canonical CLI documentation', () => {
+  const locale = read('../../Toggly.CLI/packaging/winget/Opsai.TogglyCLI.locale.en-US.yaml.tmpl');
+  const docs = 'https://docs.toggly.io/sdks/cli/';
+  assert.ok(locale.includes(`PublisherSupportUrl: ${docs}\n`));
+  assert.ok(locale.includes(`PackageUrl: ${docs}\n`));
+  assert.ok(locale.includes(`Documentation: ${docs}\n`));
+});
+
 test('Chocolatey retries require a specific tag and skip every other channel', () => {
   assert.match(distribution.split('  workflow_dispatch:')[1], /chocolatey_only:\n[^\n]+\n        type: boolean\n        default: false/);
   for (const channel of channels) {
@@ -130,7 +138,6 @@ test('Chocolatey metadata and description use the mirrored CDN icon', () => {
 test('WinGet uses matching 1.28.0 schemas and keeps the token off the command line', () => {
   for (const [suffix, type] of [['', 'version'], ['.installer', 'installer'], ['.locale.en-US', 'defaultLocale']]) {
     const template = read(`../../Toggly.CLI/packaging/winget/Opsai.TogglyCLI${suffix}.yaml.tmpl`);
-    assert.doesNotMatch(template, /docs\.toggly\.io\/sdks\/cli\b/);
     assert.ok(template.includes(`$schema=https://aka.ms/winget-manifest.${type}.1.28.0.schema.json`));
     assert.ok(template.includes(`ManifestType: ${type}\nManifestVersion: 1.28.0\n`));
   }
