@@ -95,13 +95,17 @@ test('rust Sonar ignores protocol SHA-1 kid on jwks (rust:S4790)', () => {
 
 test('rust Sonar is required except for intentional fork and non-reporting skips', () => {
   const sonar = rustWorkflow.slice(rustWorkflow.indexOf('\n  sonar:'), rustWorkflow.indexOf('\n  dependency-check:'));
+  const dependencyCheck = rustWorkflow.slice(rustWorkflow.indexOf('\n  dependency-check:'), rustWorkflow.indexOf('\n  summary:'));
   const summary = rustWorkflow.slice(rustWorkflow.indexOf('\n  summary:'));
   assert.match(sonar, /toJSON\(inputs\.run_reporting\) != 'false'/);
   assert.match(sonar, /github\.event_name != 'pull_request' \|\| !github\.event\.pull_request\.head\.repo\.fork/);
+  assert.match(sonar, /github\.event\.pull_request\.user\.login != 'dependabot\[bot\]'/);
+  assert.doesNotMatch(dependencyCheck, /dependabot\[bot\]/);
   assert.match(summary, /required-jobs: test,smoke-test,coverage,docs,msrv,security,sonar,dependency-check/);
   assert.match(summary, /allow-skipped:.*toJSON\(inputs\.run_reporting\) == 'false'/);
   assert.match(summary, /allow-skipped:.*github\.event_name == 'pull_request'.*github\.event\.pull_request\.head\.repo\.fork/);
   assert.match(summary, /allow-skipped:.*dependency-check,sonar/);
+  assert.match(summary, /allow-skipped:.*dependabot\[bot\].*'sonar'/);
   assert.match(summary, /allow-skipped:.*\|\| 'none'/);
 
   const needs = { sonar: { result: 'failure' }, 'dependency-check': { result: 'success' } };

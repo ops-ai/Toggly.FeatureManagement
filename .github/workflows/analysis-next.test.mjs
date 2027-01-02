@@ -42,7 +42,7 @@ function expression(source, key) {
 function evaluate(source, context = {}) {
   return runInNewContext(source.replace(/\.([a-zA-Z_][\w]*-[\w-]+)/g, '["$1"]'), {
     inputs: { run_reporting: '' },
-    github: { event_name: 'pull_request', event: { pull_request: { head: { repo: { fork: false } } } } },
+    github: { event_name: 'pull_request', event: { pull_request: { user: { login: 'human' }, head: { repo: { fork: false } } } } },
     toJSON: JSON.stringify,
     always: () => true,
     success: () => true,
@@ -125,7 +125,7 @@ test('trusted events run reporting by default; only explicit false or a fork PR 
   ]) {
     const context = {
       inputs: { run_reporting: input },
-      github: { event_name: eventName, event: eventName === 'pull_request' ? { pull_request: { head: { repo: { fork } } } } : {} },
+      github: { event_name: eventName, event: eventName === 'pull_request' ? { pull_request: { user: { login: 'human' }, head: { repo: { fork } } } } : {} },
     };
     for (const name of ['sonar', 'dependency-check']) {
       assert.equal(evaluate(expression(job(name), 'if'), context), runs, `${name}: ${eventName}/${fork}/${input}`);
@@ -155,7 +155,7 @@ test('intentional reporting skips cannot hide failed scans or missing tests', ()
   const required = splitJobList(summary.match(/required-jobs: (.+)/)[1]);
   for (const context of [
     { inputs: { run_reporting: false } },
-    { github: { event_name: 'pull_request', event: { pull_request: { head: { repo: { fork: true } } } } } },
+    { github: { event_name: 'pull_request', event: { pull_request: { user: { login: 'human' }, head: { repo: { fork: true } } } } } },
   ]) {
     const allow = splitJobList(evaluate(expression(summary, 'allow-skipped'), context));
     const needs = successfulNeeds();
@@ -170,23 +170,45 @@ test('intentional reporting skips cannot hide failed scans or missing tests', ()
   }
 });
 
+
+test('Dependabot PRs skip only Sonar and keep OWASP required', () => {
+  const summary = job('summary');
+  const required = splitJobList(summary.match(/required-jobs: (.+)/)[1]);
+  const context = {
+    github: {
+      event_name: 'pull_request',
+      event: { pull_request: { user: { login: 'dependabot[bot]' }, head: { repo: { fork: false } } } },
+    },
+  };
+  assert.equal(evaluate(expression(job('sonar'), 'if'), context), false);
+  assert.equal(evaluate(expression(job('dependency-check'), 'if'), context), true);
+  assert.equal(evaluate(expression(summary, 'allow-skipped'), context), 'sonar');
+  const allow = splitJobList(evaluate(expression(summary, 'allow-skipped'), context));
+  const needs = successfulNeeds();
+  needs.sonar.result = 'skipped';
+  assert.deepEqual(failedRequiredJobs(needs, required, allow), []);
+  needs['dependency-check'].result = 'skipped';
+  assert.deepEqual(failedRequiredJobs(needs, required, allow), ['dependency-check']);
+});
+
 test('summary discloses fork and opt-out skips and preserves failed-job results', () => {
   const report = step(job('summary'), 'Generate summary');
   assert.equal(evaluate(expression(report, 'if'), { success: () => false, failure: () => true }), true);
   const directory = mkdtempSync(join(tmpdir(), 'next-summary-'));
   try {
-    for (const [fork, input, want] of [
-      [true, '', /Credentialed SonarCloud and SonarQube Server scans were skipped for this fork PR/],
-      [false, false, /Reporting was explicitly disabled/],
-      [false, '', /Sonar: failure/],
+    for (const [fork, input, login, want] of [
+      [true, '', 'human', /Credentialed SonarCloud and SonarQube Server scans were skipped for this fork PR/],
+      [false, false, 'human', /Reporting was explicitly disabled/],
+      [false, '', 'dependabot[bot]', /skipped for this Dependabot PR/],
+      [false, '', 'human', /Sonar: failure/],
     ]) {
       const path = join(directory, 'summary.md');
       const context = {
         inputs: { run_reporting: input },
-        github: { event_name: 'pull_request', event: { pull_request: { head: { repo: { fork } } } } },
-        needs: { ...successfulNeeds(), sonar: { result: fork || input === false ? 'skipped' : 'failure' } },
+        github: { event_name: 'pull_request', event: { pull_request: { user: { login }, head: { repo: { fork } } } } },
+        needs: { ...successfulNeeds(), sonar: { result: fork || input === false || login === 'dependabot[bot]' ? 'skipped' : 'failure' } },
       };
-      const env = Object.fromEntries(['FORK_PR', 'RUN_REPORTING', 'BUILD_RESULT', 'LINT_RESULT', 'COVERAGE_RESULT', 'SMOKE_RESULT', 'SONAR_RESULT', 'DEPENDENCY_CHECK_RESULT']
+      const env = Object.fromEntries(['FORK_PR', 'DEPENDABOT_PR', 'RUN_REPORTING', 'BUILD_RESULT', 'LINT_RESULT', 'COVERAGE_RESULT', 'SMOKE_RESULT', 'SONAR_RESULT', 'DEPENDENCY_CHECK_RESULT']
         .map(key => [key, String(evaluate(expression(report, key), context))]));
       const result = spawnSync('bash', ['-e', '-c', runScript(report)], {
         env: { GITHUB_STEP_SUMMARY: path, ...env },

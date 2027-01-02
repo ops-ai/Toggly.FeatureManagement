@@ -49,7 +49,7 @@ function expression(source, key) {
 function evaluate(source, context = {}) {
   return runInNewContext(source.replace(/\.([a-zA-Z_][\w]*-[\w-]+)/g, '["$1"]'), {
     inputs: { run_reporting: '', bootstrap_server_main: false, force_analysis: false },
-    github: { event_name: 'pull_request', event: { pull_request: { head: { repo: { fork: false } } } } },
+    github: { event_name: 'pull_request', event: { pull_request: { user: { login: 'human' }, head: { repo: { fork: false } } } } },
     toJSON: JSON.stringify, always: () => true, success: () => true,
     failure: () => false, cancelled: () => false,
     ...context,
@@ -84,7 +84,7 @@ function verify(needs, { required, allowed }) {
 
 function generateSummary(context) {
   const report = step(job('summary'), 'Generate summary');
-  const env = Object.fromEntries([...outcomes.map(([, key]) => key), 'FORK_PR', 'RUN_REPORTING']
+  const env = Object.fromEntries([...outcomes.map(([, key]) => key), 'FORK_PR', 'DEPENDABOT_PR', 'RUN_REPORTING']
     .map(key => [key, String(evaluate(expression(report, key), context))]));
   const directory = mkdtempSync(join(tmpdir(), 'flutter-summary-'));
   const path = join(directory, 'summary with spaces.md');
@@ -183,7 +183,7 @@ test('forks and explicit reporting opt-out skip credentialed work while provider
     ['workflow_dispatch', true, '', true, 'none'],
   ]) {
     const context = { inputs: { run_reporting: input, bootstrap_server_main: false }, github: {
-      event_name: eventName, event: eventName === 'pull_request' ? { pull_request: { head: { repo: { fork } } } } : {},
+      event_name: eventName, event: eventName === 'pull_request' ? { pull_request: { user: { login: 'human' }, head: { repo: { fork } } } } : {},
     }, steps: { 'validate-sonarqube-server-credentials': { outcome: 'success' } } };
     for (const name of reportingJobs) assert.equal(evaluate(expression(job(name), 'if'), context), runs, name);
     for (const name of requiredJobs.filter(name => !reportingJobs.includes(name))) assert.equal(evaluate(expression(job(name), 'if'), context), true, name);
@@ -222,7 +222,7 @@ test('summary requires all nine jobs and rejects failure cancellation missing an
 test('permitted reporting skips never tolerate failed reporting or skipped provider runtime', () => {
   for (const context of [
     { inputs: { run_reporting: false } },
-    { github: { event_name: 'pull_request', event: { pull_request: { head: { repo: { fork: true } } } } } },
+    { github: { event_name: 'pull_request', event: { pull_request: { user: { login: 'human' }, head: { repo: { fork: true } } } } } },
   ]) {
     const requirements = summaryRequirements(context);
     const skipped = successfulNeeds();
@@ -257,7 +257,7 @@ test('summary discloses unchecked core and all provider gates despite provider r
     const needs = successfulNeeds();
     for (const name of reportingJobs) needs[name].result = 'skipped';
     const output = generateSummary({ needs, inputs: { run_reporting: input },
-      github: { event_name: 'pull_request', event: { pull_request: { head: { repo: { fork } } } } },
+      github: { event_name: 'pull_request', event: { pull_request: { user: { login: 'human' }, head: { repo: { fork } } } } },
     });
     assert.match(output, reason);
     assert.match(output, /core and all four provider authenticated Sonar gates were not checked/);
@@ -265,6 +265,38 @@ test('summary discloses unchecked core and all provider gates despite provider r
     assert.match(output, /Provider tests, analysis and requested Sonar: success/);
     assert.match(output, /provider runtime success does not prove provider Sonar gates/i);
   }
+});
+
+test('Dependabot PRs skip only Sonar while provider runtime and OWASP still run', () => {
+  const context = {
+    github: {
+      event_name: 'pull_request',
+      event: { pull_request: { user: { login: 'dependabot[bot]' }, head: { repo: { fork: false } } } },
+    },
+    steps: { 'validate-sonarqube-server-credentials': { outcome: 'success' } },
+  };
+  assert.equal(evaluate(expression(job('sonar'), 'if'), context), false);
+  assert.equal(evaluate(expression(job('dependency-check'), 'if'), context), true);
+  assert.equal(evaluate(expression(job('dependency-check-providers'), 'if'), context), true);
+  assert.equal(evaluate(expression(job('analyze-providers'), 'if'), context), true);
+  for (const name of ['Validate SonarCloud credentials', 'SonarCloud Scan', 'Validate SonarQube Server credentials', 'SonarQube Server Scan']) {
+    assert.equal(evaluate(expression(step(job('analyze-providers'), name), 'if'), context), false, name);
+  }
+  assert.equal(evaluate(expression(job('summary'), 'allow-skipped'), context), 'sonar');
+  const requirements = summaryRequirements(context);
+  const needs = successfulNeeds();
+  needs.sonar.result = 'skipped';
+  assert.equal(verify(needs, requirements).status, 0);
+  needs['dependency-check'].result = 'skipped';
+  assert.equal(verify(needs, requirements).status, 1);
+  const output = generateSummary({
+    needs: { ...successfulNeeds(), sonar: { result: 'skipped' } },
+    ...context,
+  });
+  assert.match(output, /skipped for this Dependabot PR/);
+  assert.match(output, /core and all four provider authenticated Sonar gates were not checked/);
+  assert.match(output, /OWASP and other non-Sonar checks still ran/);
+  assert.match(output, /provider runtime success does not prove provider Sonar gates/i);
 });
 
 test('gate regressions run in the existing analyze job and trigger both push and PR checks', () => {
@@ -408,4 +440,9 @@ test('core and provider runtime coverage artifacts overrides and trusted OWASP s
     for (const arg of ['--failOnCVSS 7', '--suppression .github/dependency-check-suppressions.xml', '--nvdApiKey ${{ secrets.NVD_API_KEY }}', '--enableExperimental', '--disableAssembly', '--disableRubygems', '--disableBundleAudit', '--disableNodeJS', '--disableNodeAudit', '--disablePyPkg', '--disablePyDist']) assert.ok(owasp.includes(arg), `${name}: ${arg}`);
     assert.match(step(job(name), 'Upload Dependency Check report'), /path: reports\//);
   }
+});
+
+test('Dependabot pub policy ignores own feature_flags_toggly path packages', () => {
+  const dependabot = readFileSync(new URL('../dependabot.yml', import.meta.url), 'utf8');
+  assert.match(dependabot, /package-ecosystem: pub[\s\S]*?dependency-name: "feature_flags_toggly\*"/);
 });

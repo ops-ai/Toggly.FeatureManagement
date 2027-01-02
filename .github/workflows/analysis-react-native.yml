@@ -139,7 +139,7 @@ jobs:
     name: SonarQube Analysis
     runs-on: ubuntu-latest
     needs: [test, dependency-check]
-    if: ${{ always() && toJSON(inputs.run_reporting) != 'false' && (github.event_name != 'pull_request' || !github.event.pull_request.head.repo.fork) }}
+    if: ${{ always() && toJSON(inputs.run_reporting) != 'false' && (github.event_name != 'pull_request' || !github.event.pull_request.head.repo.fork) && (github.event_name != 'pull_request' || github.event.pull_request.user.login != 'dependabot[bot]') }}
 
     steps:
       - name: Checkout code
@@ -368,7 +368,7 @@ jobs:
         with:
           needs-json: ${{ toJSON(needs) }}
           required-jobs: test,smoke-test,sonar,dependency-check
-          allow-skipped: ${{ (toJSON(inputs.run_reporting) == 'false' || github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork) && 'sonar,dependency-check' || 'none' }}
+          allow-skipped: ${{ (toJSON(inputs.run_reporting) == 'false' || github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork) && 'sonar,dependency-check' || github.event_name == 'pull_request' && github.event.pull_request.user.login == 'dependabot[bot]' && 'sonar' || 'none' }}
 
       - name: Check test results
         if: ${{ always() }}
@@ -378,6 +378,7 @@ jobs:
           SONAR_RESULT: ${{ needs.sonar.result }}
           DEPENDENCY_CHECK_RESULT: ${{ needs.dependency-check.result }}
           FORK_PR: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork }}
+          DEPENDABOT_PR: ${{ github.event_name == 'pull_request' && github.event.pull_request.user.login == 'dependabot[bot]' }}
           RUN_REPORTING: ${{ toJSON(inputs.run_reporting) }}
         run: |
           {
@@ -391,6 +392,8 @@ jobs:
               echo "Reporting was explicitly disabled with run_reporting=false; authenticated Sonar gates were not checked."
             elif [ "${FORK_PR}" = "true" ]; then
               echo "Credentialed SonarCloud and SonarQube Server scans were skipped for this fork PR; authenticated Sonar gates were not checked. OWASP reporting was also skipped."
+            elif [ "${DEPENDABOT_PR}" = "true" ]; then
+              echo "Credentialed SonarCloud and SonarQube Server scans were skipped for this Dependabot PR; authenticated Sonar gates were not checked. OWASP and other non-Sonar checks still ran."
             fi
             echo ""
             echo "### Packages Analyzed"

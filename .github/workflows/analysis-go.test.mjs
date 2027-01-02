@@ -138,7 +138,7 @@ function expression(source, key) {
 function evaluate(source, context = {}) {
   return runInNewContext(source.replace(/\.([a-zA-Z_][\w]*-[\w-]+)/g, '["$1"]'), {
     inputs: { run_reporting: '' },
-    github: { event_name: 'pull_request', event: { pull_request: { head: { repo: { fork: false } } } } },
+    github: { event_name: 'pull_request', event: { pull_request: { user: { login: 'human' }, head: { repo: { fork: false } } } } },
     toJSON: JSON.stringify, always: () => true, success: () => true,
     failure: () => false, cancelled: () => false,
     ...context,
@@ -173,7 +173,7 @@ function verify(needs, { required, allowed }) {
 
 function generateSummary(context) {
   const report = step(job('summary'), 'Generate summary');
-  const env = Object.fromEntries([...outcomes.map(([, key]) => key), 'FORK_PR', 'RUN_REPORTING']
+  const env = Object.fromEntries([...outcomes.map(([, key]) => key), 'FORK_PR', 'DEPENDABOT_PR', 'RUN_REPORTING']
     .map(key => [key, String(evaluate(expression(report, key), context))]));
   const directory = mkdtempSync(join(tmpdir(), 'go-summary-'));
   const path = join(directory, 'summary with spaces.md');
@@ -258,7 +258,7 @@ test('trusted events default reporting on and share only explicit false or fork 
   ]) {
     const context = { inputs: { run_reporting: input }, github: {
       event_name: eventName,
-      event: eventName === 'pull_request' ? { pull_request: { head: { repo: { fork } } } } : {},
+      event: eventName === 'pull_request' ? { pull_request: { user: { login: 'human' }, head: { repo: { fork } } } } : {},
     } };
     for (const name of reportingJobs) assert.equal(evaluate(expression(job(name), 'if'), context), runs, `${name}: ${eventName}/${fork}/${input}`);
     assert.equal(evaluate(expression(job('summary'), 'allow-skipped'), context), allowed);
@@ -284,7 +284,7 @@ test('summary verifier requires all twelve jobs and rejects failed cancelled mis
 test('intentional reporting skips never tolerate failed cancelled missing or skipped runtime evidence', () => {
   for (const context of [
     { inputs: { run_reporting: false } },
-    { github: { event_name: 'pull_request', event: { pull_request: { head: { repo: { fork: true } } } } } },
+    { github: { event_name: 'pull_request', event: { pull_request: { user: { login: 'human' }, head: { repo: { fork: true } } } } } },
   ]) {
     const requirements = summaryRequirements(context);
     const skipped = successfulNeeds();
@@ -321,13 +321,37 @@ test('summary discloses absent authenticated Sonar and OWASP proof for every per
     for (const name of reportingJobs) needs[name].result = 'skipped';
     const output = generateSummary({
       needs, inputs: { run_reporting: input },
-      github: { event_name: 'pull_request', event: { pull_request: { head: { repo: { fork } } } } },
+      github: { event_name: 'pull_request', event: { pull_request: { user: { login: 'human' }, head: { repo: { fork } } } } },
     });
     assert.match(output, reason);
     assert.match(output, /authenticated Sonar gates were not checked/);
     assert.match(output, /OWASP reporting was also skipped/);
     for (const [name, , label] of outcomes) assert.ok(output.includes(`${label}: ${reportingJobs.includes(name) ? 'skipped' : 'success'}`));
   }
+});
+
+test('Dependabot PRs skip only Sonar jobs and keep OWASP and govulncheck required', () => {
+  const context = {
+    github: {
+      event_name: 'pull_request',
+      event: { pull_request: { user: { login: 'dependabot[bot]' }, head: { repo: { fork: false } } } },
+    },
+  };
+  for (const name of ['sonar', 'sonar-mongodb-v2']) {
+    assert.equal(evaluate(expression(job(name), 'if'), context), false, name);
+  }
+  assert.equal(evaluate(expression(job('dependency-check'), 'if'), context), true);
+  assert.equal(evaluate(expression(job('summary'), 'allow-skipped'), context), 'sonar,sonar-mongodb-v2');
+  const requirements = summaryRequirements(context);
+  const needs = successfulNeeds();
+  needs.sonar.result = 'skipped';
+  needs['sonar-mongodb-v2'].result = 'skipped';
+  assert.equal(verify(needs, requirements).status, 0);
+  needs['dependency-check'].result = 'skipped';
+  assert.equal(verify(needs, requirements).status, 1);
+  const output = generateSummary({ needs: { ...successfulNeeds(), sonar: { result: 'skipped' }, 'sonar-mongodb-v2': { result: 'skipped' } }, ...context });
+  assert.match(output, /skipped for this Dependabot PR/);
+  assert.match(output, /OWASP and other non-Sonar checks still ran/);
 });
 
 test('gate regressions execute in the existing normal test job and trigger their own PR checks', () => {
