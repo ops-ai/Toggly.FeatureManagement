@@ -119,6 +119,8 @@ const securityOverrides = {
   'css-select': '7.0.0',
   'shell-quote': '1.12.1',
   'node-forge': '1.6.0',
+  'js-yaml': '4.3.3',
+  ws: '8.23.4',
   ...(version === '4.6.3' ? { vite: '8.3.8' } : {}),
 }
 const manifest = { private: true, type: 'module', dependencies, overrides: securityOverrides }

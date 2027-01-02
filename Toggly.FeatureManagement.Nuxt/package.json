@@ -76,9 +76,9 @@
       "svgo": "4.1.0",
       "shell-quote": "1.12.1",
       "js-cookie": "3.0.7",
-      "js-yaml": "4.3.2",
+      "js-yaml": "4.3.3",
       "node-forge": "1.6.0",
-      "ws": "8.23.0",
+      "ws": "8.23.4",
       "parse5": "8.1.1",
       "domutils": "4.1.0",
       "rollup@3": "3.30.0",
@@ -88,6 +88,6 @@
   },
   "devDependencies": {
     "@types/ws": "^8.0.0",
-    "ws": "^8.23.0"
+    "ws": "^8.23.4"
   }
 }
