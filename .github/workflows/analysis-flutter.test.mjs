@@ -300,11 +300,17 @@ test('Dependabot PRs skip only Sonar while provider runtime and OWASP still run'
 });
 
 test('gate regressions run in the existing analyze job and trigger both push and PR checks', () => {
-  assert.equal((workflow.split('jobs:')[0].match(/'\.github\/workflows\/analysis-flutter.test.mjs'/g) ?? []).length, 2);
+  const header = workflow.split('jobs:')[0];
+  assert.equal((header.match(/'\.github\/workflows\/analysis-flutter.test.mjs'/g) ?? []).length, 2);
+  assert.equal((header.match(/'\.github\/dependabot\.yml'/g) ?? []).length, 2);
+  assert.equal((header.match(/'\.github\/dependabot\.test\.mjs'/g) ?? []).length, 2);
   assert.match(step(job('analyze'), 'Setup Node for workflow tests'), /node-version: '24'/);
   const contract = step(job('analyze'), 'Test workflow gate behavior');
   assert.match(contract, /working-directory: \./);
-  assert.match(contract, /run: node --test \.github\/workflows\/analysis-flutter.test.mjs/);
+  assert.match(
+    contract,
+    /run: node --test \.github\/workflows\/analysis-flutter\.test\.mjs \.github\/dependabot\.test\.mjs/,
+  );
 });
 
 test('SDK floor probe pins oldest resolvable Flutter and secure-storage matrix covers latest 11.2.x', () => {
@@ -445,4 +451,32 @@ test('core and provider runtime coverage artifacts overrides and trusted OWASP s
 test('Dependabot pub policy ignores own feature_flags_toggly path packages', () => {
   const dependabot = readFileSync(new URL('../dependabot.yml', import.meta.url), 'utf8');
   assert.match(dependabot, /package-ecosystem: pub[\s\S]*?dependency-name: "feature_flags_toggly\*"/);
+});
+
+test('Dependabot cargo policy targets the toggly-rust workspace root only', () => {
+  const dependabot = readFileSync(new URL('../dependabot.yml', import.meta.url), 'utf8');
+  assert.match(
+    dependabot,
+    /package-ecosystem: cargo\s*\n\s*directory: "\/toggly-rust"/,
+  );
+  assert.doesNotMatch(
+    dependabot,
+    /package-ecosystem: cargo\s*\n\s*directories:\s*\n\s*- "\*\*\/\*"/,
+  );
+});
+
+test('Dependabot bundler policy ignores simplecov >= 1.4 for the Ruby 3.3 floor', () => {
+  const dependabot = readFileSync(new URL('../dependabot.yml', import.meta.url), 'utf8');
+  assert.match(
+    dependabot,
+    /package-ecosystem: bundler[\s\S]*?dependency-name: simplecov\s*\n\s*versions: \[\">=1\.4\.0\"\]/,
+  );
+});
+
+test('Dependabot nuget policy ignores own Toggly.FeatureManagement packages', () => {
+  const dependabot = readFileSync(new URL('../dependabot.yml', import.meta.url), 'utf8');
+  assert.match(
+    dependabot,
+    /package-ecosystem: nuget[\s\S]*?dependency-name: "Toggly\.FeatureManagement\*"/,
+  );
 });
